@@ -53,6 +53,7 @@ else
 	var skipText:SkipPrompt;
 	var playCutscene = true;
 	final skipRate = 2.0;
+	// FlxSound applies FlxG.timeScale to pitch automatically.
 	var fastForwarding = false;
 
 	// var censor:FlxSprite;
@@ -81,8 +82,8 @@ else
 			{
 				fastForwarding = true;
 				FlxG.timeScale = skipRate * playbackRate;
-				music.pitch = skipRate * playbackRate;
-				sound.pitch = skipRate * playbackRate;
+				music.pitch = 1;
+				sound.pitch = 1;
 			}
 		);
 		skipText.camera = camOther;
@@ -117,8 +118,8 @@ else
 			FlxG.camera.fade(FlxColor.BLACK, 3.8, true);
 			FlxG.camera.zoom = defaultCamZoom + 0.55;
 			FlxTween.tween(FlxG.camera, {zoom: FlxG.camera.zoom - 0.3}, 4.2, {ease: FlxEase.smoothStepInOut});
-			music.pitch = playbackRate;
-			sound.pitch = playbackRate;
+			music.pitch = 1;
+			sound.pitch = 1;
 			music.play();
 			sound.play();
 		});
@@ -180,8 +181,8 @@ else
 			skipText.disable();
 			fastForwarding = false;
 			FlxG.timeScale = playbackRate;
-			music.pitch = playbackRate;
-			sound.pitch = playbackRate;
+			music.pitch = 1;
+			sound.pitch = 1;
 
 			paused = false;
 			canPause = true;
