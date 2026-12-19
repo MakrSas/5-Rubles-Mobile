@@ -242,6 +242,10 @@ class Main extends flixel.FlxGame
 		super(Config.gameSizes[0], Config.gameSizes[1], game.states.InitState,
 			ClientPrefs.framerate, ClientPrefs.framerate, Config.skipSplash, Config.startFullscreen);
 
+		#if FLX_SOUND_TRAY
+		@:privateAccess _customSoundTray = game.objects.ui.RublesSoundTray;
+		#end
+
 		var tweenManager = new flixel.tweens.FlxTween.FlxTweenManager();
 		FlxGlobalTween.globalManager = tweenManager;
 		FlxG.signals.preStateSwitch.remove(tweenManager.clear);

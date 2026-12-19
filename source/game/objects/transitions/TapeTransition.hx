@@ -36,6 +36,9 @@ class TapeTransition extends StateTransition
     function drawTape()
     {
         if (!visible) return;
+        // Each strip is clipped before it is rotated. Drawing all stickers
+        // into one camera lets them spill into the adjacent strips.
+        for (row in rows) row.drawStrip();
         camera.clearDrawStack();
         camera.canvas.graphics.clear();
         sprites.draw();
@@ -53,19 +56,25 @@ class TapeTransition extends StateTransition
         for (pack in info.getStickersPacks(StickersTransition.currentStickerPack))
             if (pack != null) for (name in pack) if (!names.contains(name)) names.push(name);
         if (names.length == 0) throw "Tape transition has no stickers";
-        var order = [0, 1, 2, 3, 4, 5];
-        FlxG.random.shuffle(order);
-        var previous = 0;
-        var delay = 0.0;
-        for (index in order)
+        // The original adds the six camera sprites during construction.
+        // Its shuffled array is used separately when scheduling playback.
+        for (index in 0...6)
         {
             var row = new TapeRow(info.folderName, names, index * 122 + FlxG.random.float(-5, 5), index % 2 == 1);
-            row.delay = delay;
             rows.push(row);
-            for (sprite in row.parts) sprites.add(sprite);
+            addChild(row.camera.flashSprite);
+        }
+        var playbackOrder = rows.copy();
+        FlxG.random.shuffle(playbackOrder);
+        var previous = 0;
+        var delay = 0.0;
+        for (row in playbackOrder)
+        {
+            row.delay = delay;
             previous = FlxG.random.int(1, 3, [previous]);
             delay += previous / 24;
         }
+        setChildIndex(camera.flashSprite, numChildren - 1);
         vignette = new FlxSprite(0, 0, Paths.image("transitionSwag/tape/vignette"));
         vignette.setGraphicSize(FlxG.width, FlxG.height);
         vignette.updateHitbox();
@@ -84,7 +93,9 @@ class TapeTransition extends StateTransition
         visible = true;
         elapsed = 0;
         switchTime = 0;
-        var end = rows[rows.length - 1].delay + 2 / 24;
+        var end = 0.0;
+        for (row in rows) end = Math.max(end, row.delay);
+        end += 2 / 24;
         for (row in rows)
         {
             row.started = false;
@@ -132,9 +143,11 @@ class TapeTransition extends StateTransition
     }
 }
 
+@:access(flixel.FlxCamera)
 private class TapeRow
 {
     public var parts:Array<FlxSprite> = [];
+    public var camera(default, null):FlxCamera;
     public var delay:Float = 0;
     var bg:FlxSprite;
     var roll:FlxSprite;
@@ -152,6 +165,8 @@ private class TapeRow
         this.flipped = flipped;
         x = FlxG.random.float(-5, 5);
         tilt = FlxG.random.float(-3, 3);
+        camera = new FlxCamera(0, 0, FlxG.width + 204, 212, 1);
+        camera.bgColor = FlxColor.TRANSPARENT;
         bg = atlas("bg", "Danger lemta fnf");
         var pool = names.copy();
         FlxG.random.shuffle(pool);
@@ -168,7 +183,7 @@ private class TapeRow
         {
             s.scrollFactor.set();
             s.flipX = flipped;
-            s.angle += tilt;
+            s.camera = camera;
         }
     }
 
@@ -183,12 +198,20 @@ private class TapeRow
 
     function place(s:FlxSprite, px:Float, py:Float)
     {
-        // Rotate around the canvas centre, preserving each sprite's local angle.
-        var dx = px + s.width / 2 - FlxG.width / 2;
-        var dy = py + s.height / 2 - 60;
-        var radians = tilt * Math.PI / 180;
-        s.setPosition(x + px + dx * (Math.cos(radians) - 1) - dy * Math.sin(radians),
-            y + py + dx * Math.sin(radians) + dy * (Math.cos(radians) - 1));
+        s.setPosition(px + 102, py + 57);
+    }
+
+    public function drawStrip()
+    {
+        final scale = FlxG.scaleMode.scale;
+        camera.onResize();
+        camera.flashSprite.x = (FlxG.width * 0.5 + x) * scale.x;
+        camera.flashSprite.y = (y + 49) * scale.y;
+        camera.flashSprite.rotation = tilt;
+        camera.clearDrawStack();
+        camera.canvas.graphics.clear();
+        for (s in parts) if (s.visible) s.draw();
+        camera.render();
     }
 
     public function showFrame(f:Int, rollFrame:Int)
@@ -209,7 +232,7 @@ private class TapeRow
         for (d in decals)
         {
             var dx = d.x - offset;
-            var shadowX = d.x + (flipped ? -8 : 8);
+            var shadowX = dx + (flipped ? -8 : 8);
             d.sprite.visible = flipped ? dx <= edge : dx + d.sprite.width >= edge;
             d.shadow.visible = flipped ? shadowX <= edge : shadowX + d.shadow.width >= edge;
             place(d.sprite, dx, d.y);
@@ -219,7 +242,10 @@ private class TapeRow
 
     public function destroy()
     {
+        final display = camera.flashSprite;
+        if (display != null && display.parent != null) display.parent.removeChild(display);
         for (s in parts) s.destroy();
+        camera.destroy();
         parts = [];
         decals = [];
     }

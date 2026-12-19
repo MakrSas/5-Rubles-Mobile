@@ -34,6 +34,16 @@ class FlxAnimateFrames extends FlxAtlasFrames
 	static var zip:Null<List<haxe.zip.Entry>>;
 
 	public var parents:Array<FlxGraphic>;
+
+	override public function destroy()
+	{
+		// Atlas frames belong to the source graphic's FlxAtlasFrames. The
+		// combined collection only borrows them. Destroying them here leaves
+		// the source atlas in the graphic cache with invalid frame matrices.
+		frames = [];
+		super.destroy();
+	}
+
 	public static function clearCache()
 	{
 		for (_ => i in FlxAnimateFrames.framesCollections) i.destroy();

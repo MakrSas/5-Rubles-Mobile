@@ -1063,7 +1063,6 @@ private class RublesAlbumRoll extends FlxAnimate
     var cover:FlxFrame;
     var coverMatrix = new FlxMatrix();
     var pinned:Array<flixel.graphics.FlxGraphic> = [];
-    var sharedFrames:FlxAnimateFrames;
 
     static function prepareAtlas():String
     {
@@ -1088,7 +1087,6 @@ private class RublesAlbumRoll extends FlxAnimate
     public function new(x:Float, y:Float)
     {
         super(x, y, prepareAtlas());
-        sharedFrames = cast frames;
         for (frame in frames.frames) pin(frame.parent);
         anim.addByFrameLabel("appear", "on", 24, null, false);
         anim.addByFrameLabel("idle", "iiddllee", 24, null, true);
@@ -1127,12 +1125,8 @@ private class RublesAlbumRoll extends FlxAnimate
 
     override function destroy()
     {
-        var path = Paths.getPath(atlasPath);
-        if (FlxAnimateFrames.framesCollections.get(path) == sharedFrames)
-            FlxAnimateFrames.framesCollections.remove(path);
         super.destroy();
         cover = null;
-        sharedFrames = null;
         for (graphic in pinned) graphic.decrementUseCount();
         pinned = [];
     }
