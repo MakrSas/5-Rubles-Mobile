@@ -17,7 +17,7 @@ static final bonusSongList = [
 	"jopotr4ss-d4rk", "jopotr4ss-leebert", "jopotr4ss-puk", "jopotr4ss-rofos", "jopotr4ss-simon"
 ];
 
-#if (RELEASE_BUILD && !mac)
+#if RELEASE_BUILD
 static
 #end
 final mixUnlock = [

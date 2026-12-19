@@ -50,8 +50,6 @@ class NumSprite extends FlxSprite
 		if (curAnim.curFrame != num)
 		{
 			curAnim.curFrame = num;
-			// Static digit sprites do not run the animation controller each frame.
-			animation.frameIndex = curAnim.curIndex;
 			updateHitbox();
 		}
 	}

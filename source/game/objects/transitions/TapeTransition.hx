@@ -70,6 +70,7 @@ class TapeTransition extends StateTransition
         vignette.setGraphicSize(FlxG.width, FlxG.height);
         vignette.updateHitbox();
         vignette.scrollFactor.set();
+        vignette.alpha = 0;
         sprites.add(vignette);
     }
 
@@ -98,6 +99,8 @@ class TapeTransition extends StateTransition
     {
         if (!active || !visible) return;
         elapsed += FlxG.elapsed;
+        // TapeTransition.update (1.5, 0x1408e3374). Keep the peak across the state switch.
+        vignette.alpha += FlxG.elapsed * (isTransIn ? -1.5 : 1.5);
         camera.update(FlxG.elapsed);
         for (row in rows)
         {

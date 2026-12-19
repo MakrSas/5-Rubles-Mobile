@@ -4,6 +4,8 @@
 /.haxelib/
 /crash-dialog/build/
 node_modules/
+__pycache__/
+*.pyc
 **/.build_time
 
 ### Local runtime and editor files

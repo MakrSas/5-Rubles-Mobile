@@ -19,20 +19,21 @@ class CheckRublesScripts
 				final path = 'assets/data/$song/intro.hx';
 				final code = File.getContent(path);
 				parser.parseString(code, path);
-				// FlxSound multiplies pitch by timeScale. Applying the rate here
-				// a second time makes the audio end before the cutscene.
+				// Reassign the stored pitch to apply timeScale exactly once.
+				// The original 1.5 cutscene uses a 4x fast-forward.
 				var pitchAssignments = 0;
 				for (line in code.split("\n"))
 				{
 					final statement = StringTools.trim(line);
 					if (statement.startsWith("music.pitch =") || statement.startsWith("sound.pitch ="))
 					{
-						if (!statement.endsWith("= 1;"))
+						if (statement != "music.pitch = music.pitch;" && statement != "sound.pitch = sound.pitch;")
 							throw 'Unexpected pitch multiplier in $path: $statement';
 						pitchAssignments++;
 					}
 				}
-				if (pitchAssignments != 6) throw 'Missing pitch assignments in $path';
+				if (pitchAssignments != 4) throw 'Missing pitch assignments in $path';
+				if (!code.contains("final skipRate = 4.0;")) throw 'Unexpected fast-forward rate in $path';
 				Sys.println('$mode $path OK');
 			}
 		}

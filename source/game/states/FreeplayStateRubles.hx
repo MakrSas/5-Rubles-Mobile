@@ -200,7 +200,7 @@ class FreeplayStateRubles extends MusicBeatSubstate
         }
         // FreeplayState.buildMenu (0x140974c00), timings in frames at 24 fps.
         background.alpha = 0;
-        entrance.push(FlxTween.tween(background, {alpha: 1}, 8 / 24));
+        entrance.push(FlxTween.tween(background, {alpha: 1}, 8 / 24, {ease: FlxEase.quartOut}));
         slideIn(coins, 0, 750, 5);
         slideIn(bankCoins, -500, 0, 15, 4);
         slideIn(pig, -500, 0, 15, 4);
@@ -222,7 +222,7 @@ class FreeplayStateRubles extends MusicBeatSubstate
         var target = {x: sprite.x, y: sprite.y};
         sprite.setPosition(sprite.x + dx, sprite.y + dy);
         entrance.push(FlxTween.tween(sprite, target, frames / 24, {
-            startDelay: delay / 24, ease: FlxEase.cubeOut
+            startDelay: delay / 24, ease: FlxEase.quartOut
         }));
     }
 
@@ -532,17 +532,35 @@ class FreeplayStateRubles extends MusicBeatSubstate
         if (blocked) return;
         blocked = true;
         previewPending = false;
-        stopPreview();
-        if (menuMusic != null && menuMusic.exists) menuMusic.resume();
+        for (tween in entrance) if (!tween.finished) tween.cancel();
+        // The native preview occupies FlxG.sound.music. Here it has its own channel.
+        if (preview != null && preview.playing)
+        {
+            previewGeneration++;
+            entrance.push(FlxTween.tween(preview, {pitch: 3.0}, 4 / 24, {
+                ease: FlxEase.quartIn,
+                onComplete: _ -> {
+                    stopPreview();
+                    FlxG.sound.playMusic(Paths.music("freakyMenu"), 0.7);
+                    menuMusic = FlxG.sound.music;
+                    menuMusic.pitch = 3;
+                    entrance.push(FlxTween.tween(menuMusic, {pitch: 1.0}, 2 / 24, {ease: FlxEase.quartOut}));
+                }
+            }));
+        }
+        else
+        {
+            stopPreview();
+            if (menuMusic != null && menuMusic.exists) menuMusic.resume();
+        }
         FlxG.sound.play(Paths.sound("freeplay/close"), 0.7);
         var cb = discordRequested ? onDiscord : null;
-        for (tween in entrance) if (!tween.finished) tween.cancel();
         transitionBackdrop(false);
         FlxTween.tween(background, {alpha: 0}, 0.25, {ease: FlxEase.cubeIn});
         for (m in exitMovers)
             entrance.push(FlxTween.tween(m.sprite, {
                 x: m.sprite.x + m.dx, y: m.sprite.y + m.dy
-            }, 0.25, {ease: FlxEase.cubeIn}));
+            }, 0.25, {ease: FlxEase.expoIn}));
         exitTimer = new flixel.util.FlxTimer().start(1 / 3, _ -> {
             close();
             if (cb != null) FlxG.signals.postUpdate.addOnce(cb);
@@ -717,6 +735,8 @@ private class RublesDVDPlayer extends FlxSpriteGroup
     var extra:FlxSprite;
     var right:FlxSprite;
     var pulse:Float = 0;
+    var scrollTime:Float = 0;
+    var scrollRange:Float = 0;
     var showDelay:Float = 0;
     static var flicker:Array<Float>;
     static var flickerIndex:Int = 0;
@@ -857,8 +877,10 @@ private class RublesDVDPlayer extends FlxSpriteGroup
         (cast title : game.objects.improvedFlixel.FlxFixedText).filters = [titleGlow];
         title.fieldWidth = choosing ? 215 : 0;
         title.wordWrap = false;
-        title.clipRect = !choosing && title.textField.textWidth > 215
-            ? FlxRect.get(0, 0, 215, 52) : null;
+        scrollTime = 0;
+        scrollRange = choosing ? 0 : Math.max(0, title.width - 215);
+        title.offset.x = 0;
+        title.clipRect = scrollRange > 0 ? FlxRect.get(0, 0, 215, title.height) : null;
         arrow.visible = right.visible = choosing;
         if (extra != null && !choosing)
             placeIcon(extra, 0, 1, 1, FlxColor.WHITE, animate ? 0.125 : 0);
@@ -1008,11 +1030,27 @@ private class RublesDVDPlayer extends FlxSpriteGroup
             flickerIndex = (flickerIndex + 1) % flicker.length;
             title.alpha = flicker[flickerIndex];
         }
+        // DVDText.initMove / moveTextRight / moveTextLeft (Windows 1.5).
+        if (scrollRange > 0 && title.clipRect != null)
+        {
+            scrollTime += elapsed;
+            var phase = Math.max(0, scrollTime - 0.6) % 4.6;
+            var progress = phase < 2.3 ? Math.min(1, phase / 2) : Math.max(0, (4.3 - phase) / 2);
+            var pixel = Math.round(scrollRange * FlxEase.sineInOut(progress));
+            if (title.offset.x != pixel)
+            {
+                title.offset.x = pixel;
+                var clip = title.clipRect;
+                clip.x = pixel;
+                title.clipRect = clip;
+            }
+        }
         // The original uses fpsLerp(index, targetIndex, 0.15).
         if (visualIndex != targetIndex)
         {
+            var previous = visualIndex;
             visualIndex = game.backend.utils.CoolUtil.fpsLerp(visualIndex, targetIndex, 0.15, elapsed);
-            applyVisualIndex();
+            if (Math.abs(previous - visualIndex) > 1e-7) applyVisualIndex();
         }
         super.update(elapsed);
     }

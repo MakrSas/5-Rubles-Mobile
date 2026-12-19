@@ -54,7 +54,7 @@ else
 	var sound:FlxSound;
 	var skipText:SkipPrompt;
 	var playCutscene = true;
-	final skipRate = 2.0;
+	final skipRate = 4.0;
 	// FlxSound applies FlxG.timeScale to pitch automatically.
 	var fastForwarding = false;
 
@@ -72,8 +72,8 @@ else
 	{
 		fail = FlxG.random.bool(7);
 
-		music = FlxG.sound.load(Paths.music("cutscenes/b2b/" + (fail ? "pico_music_fail" : "music")), 1, false, null, true);
-		sound = FlxG.sound.load(Paths.sound("cutscenes/b2b/pico_audio" + (fail ? "_fail" : "")), 1, false, null, true);
+		music = FlxG.sound.load(Paths.music("cutscenes/b2b/" + (fail ? "pico_music_fail" : "music")), 1, false, null, false);
+		sound = FlxG.sound.load(Paths.sound("cutscenes/b2b/pico_audio" + (fail ? "_fail" : "")), 1, false, null, false);
 
 		skipText = new SkipPrompt(
 			() -> controls.ANY || TouchUtil.justPressed,
@@ -82,8 +82,8 @@ else
 			{
 				fastForwarding = true;
 				FlxG.timeScale = skipRate * playbackRate;
-				music.pitch = 1;
-				sound.pitch = 1;
+				music.pitch = music.pitch;
+				sound.pitch = sound.pitch;
 			}
 		);
 		skipText.camera = camOther;
@@ -119,8 +119,6 @@ else
 			camFollowPos.x -= 380;
 			camFollowPos.y += 60;
 			FlxTween.tween(camFollowPos, {x: camFollowPos.x + 60, y: camFollowPos.y - 20}, 2.4, {ease: FlxEase.smoothStepInOut});
-			music.pitch = 1;
-			sound.pitch = 1;
 			music.play();
 			sound.play();
 			dad.resumeAnimation();
@@ -200,8 +198,8 @@ else
 			skipText.disable();
 			fastForwarding = false;
 			FlxG.timeScale = playbackRate;
-			music.pitch = 1;
-			sound.pitch = 1;
+			music.pitch = music.pitch;
+			sound.pitch = sound.pitch;
 
 			paused = false;
 			canPause = true;
@@ -222,17 +220,16 @@ else
 		});
 	}
 
-	function stopCutsceneAudio()
+	function disposeCutsceneAudio()
 	{
-		if (music != null && music.playing) music.stop();
-		if (sound != null && sound.playing) sound.stop();
+		music?.destroy();
+		sound?.destroy();
+		music = sound = null;
 	}
-
-	function onSongStart() stopCutsceneAudio();
 	function onDestroy()
 	{
 		if (fastForwarding) FlxG.timeScale = playbackRate;
-		stopCutsceneAudio();
+		disposeCutsceneAudio();
 	}
 
 	function onStartCountdown()
