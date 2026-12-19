@@ -1,0 +1,13 @@
+### Local builds and dependencies
+/dump/
+/export/
+/.haxelib/
+/crash-dialog/build/
+node_modules/
+**/.build_time
+
+### Local runtime and editor files
+**/.DS_Store
+*.log
+/crash/
+*.p12
