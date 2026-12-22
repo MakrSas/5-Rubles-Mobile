@@ -70,6 +70,7 @@ class VideoSprite extends FlxSprite // #if (hxvlc < version("1.9.0")) implements
 	public function new(x = 0, y = 0):Void
 	{
 		super(x, y);
+		scrollFactor.set();
 
 		bitmap = new VideoHandler(antialiasing);
 		bitmap.forceRendering = true;
@@ -449,9 +450,13 @@ class VideoSprite extends FlxSprite // #if (hxvlc < version("1.9.0")) implements
 
 	@:noCompletion function adjustSize():Void
 	{
-		if (autoScale)
+		if (autoScale && camera != null && frameWidth > 0 && frameHeight > 0)
 		{
-			setGraphicSize(camera.width / camera.scaleX, camera.height / camera.scaleY);
+			// Fit the decoded frame inside the camera while retaining its aspect ratio.
+			final viewWidth = camera.width / camera.scaleX;
+			final viewHeight = camera.height / camera.scaleY;
+			final zoom = Math.min(viewWidth / frameWidth, viewHeight / frameHeight);
+			scale.set(zoom, zoom);
 			updateHitbox();
 			screenCenter();
 		}

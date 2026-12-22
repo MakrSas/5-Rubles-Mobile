@@ -36,6 +36,21 @@ class FlxTouch extends FlxPointer implements IFlxDestroyable implements IFlxInpu
 	var input:FlxInput<Int>;
 	var flashPoint = new Point();
 
+	// Keep the event coordinates even when several events arrive in one update.
+	public var contactX(default, null):Int;
+	public var contactY(default, null):Int;
+	public var maxDistanceSquared(default, null):Int;
+	public var newContact(default, null):Bool;
+	var pendingContact:Bool;
+
+	function startContact():Void
+	{
+		contactX = screenX;
+		contactY = screenY;
+		maxDistanceSquared = 0;
+		pendingContact = true;
+	}
+
 	public var justPressedPosition(default, null) = FlxPoint.get();
 	public var justPressedTimeInTicks(default, null):Int = -1;
 
@@ -77,6 +92,8 @@ class FlxTouch extends FlxPointer implements IFlxDestroyable implements IFlxInpu
 	 */
 	function update():Void
 	{
+		newContact = pendingContact;
+		pendingContact = false;
 		input.update();
 
 		if (justPressed)
@@ -104,6 +121,10 @@ class FlxTouch extends FlxPointer implements IFlxDestroyable implements IFlxInpu
 		flashPoint = FlxG.game.globalToLocal(flashPoint);
 
 		setGlobalScreenPositionUnsafe(flashPoint.x, flashPoint.y);
+		var dx = screenX - contactX;
+		var dy = screenY - contactY;
+		var distance = dx * dx + dy * dy;
+		if (distance > maxDistanceSquared) maxDistanceSquared = distance;
 	}
 
 	inline function get_touchPointID():Int

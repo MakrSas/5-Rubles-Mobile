@@ -5,8 +5,8 @@ import haxe._Int64.Int64_Impl_ as Int64; // haxe.Int64
 
 importHScriptClasses("scripts/classes/LoopingGroup.hx");
 
-var psychHudScript = scriptPack.getHScript("data/psychHUD");
-var twistHudScript = scriptPack.getHScript("scripts/hud");
+var psychHudScript;
+final introLength = 198000;
 // сосал?
 PauseSubState.songName = "pauseSosal";
 
@@ -84,11 +84,13 @@ function onCreatePost()
 	// endingImage.angularVelocity = ZOOM_SPEED * FlxG.random.int(-1, 1, [0]);
 	add(endingImage);
 
-	// initiate nayebal_loxa protocol
-	songLength = 198000;
+	// Only the intro countdown should hide the full length from the player.
+	psychHudScript = scriptPack.getHScript("data/psychHUD");
+	psychHudScript.setVar("psychDisplayLength", introLength);
 }
 
 var addVideoShit = false;
+var displayTween:FlxTween;
 function onEvent(name:String, value1:String, value2:String, value3:String)
 {
 	switch (name)
@@ -111,15 +113,9 @@ function onEvent(name:String, value1:String, value2:String, value3:String)
 			{
 				// нуя - richTrash21
 				case "ХАХА НАЕБАЛ!!!":
-					var updateTimeTextPsych = psychHudScript.getVar("updateTimeTextPsych");
-					var updateTimeTextTwist = twistHudScript.getVar("updateTimeTextTwist");
-					FlxTween.num(songLength, inst.length, Conductor.crochet / 1000 * 18, {ease: FlxEase.sineInOut}, t ->
+					displayTween = FlxTween.num(introLength, songLength, Conductor.crochet / 1000 * 18, {ease: FlxEase.sineInOut}, t ->
 					{
-						songLength = t;
-						if (healthbarStyle == "psych")
-							updateTimeTextPsych();
-						else
-							updateTimeTextTwist();
+						psychHudScript.setVar("psychDisplayLength", t);
 					});
 
 				case "ВЗОРВИСЬ":
@@ -176,6 +172,16 @@ function onEvent(name:String, value1:String, value2:String, value3:String)
 					camOther.fade(FlxColor.BLACK, 8);
 			}
 	}
+}
+
+function onUpdateHudPost()
+{
+	if (healthbarStyle != "twist" || displayTween == null) return;
+	displayTween.cancel();
+	displayTween = null;
+	psychHudScript.setVar("psychDisplayLength", 0);
+	var updateTimeTextTwist = twistHudScript.getVar("updateTimeTextTwist");
+	if (updateTimeTextTwist != null) updateTimeTextTwist();
 }
 
 function onUpdatePost(elapsed:Float)
@@ -243,7 +249,7 @@ function onUpdatePost(elapsed:Float)
 
 		var strumOffset = FlxG.width / 2;
 		for (i => strum in opponentStrums.members)
-			FlxTween.num(strum.x, strum.x - strumOffset * (middleScrollMode && i > 1 ? -1 : 1), time, {ease: FlxEase.cubeIn}, strum.set_x);
+			FlxTween.num(strum.x, strum.x - strumOffset * (!arrowControls && middleScrollMode && i > 1 ? -1 : 1), time, {ease: FlxEase.cubeIn}, strum.set_x);
 
 		var video = getVar("play_video");
 		video.bitmap.onTimeChanged.add(onTimeChanged);
@@ -256,7 +262,7 @@ function onUpdatePost(elapsed:Float)
 			lyricNai.kill();
 
 			for (i => strum in opponentStrums.members)
-				FlxTween.num(strum.x, strum.x + strumOffset * (middleScrollMode && i > 1 ? -1 : 1), 1.2, {ease: FlxEase.backOut}, strum.set_x);
+				FlxTween.num(strum.x, strum.x + strumOffset * (!arrowControls && middleScrollMode && i > 1 ? -1 : 1), 1.2, {ease: FlxEase.backOut}, strum.set_x);
 
 			video.bitmap.onTimeChanged.remove(onTimeChanged);
 		}, true);

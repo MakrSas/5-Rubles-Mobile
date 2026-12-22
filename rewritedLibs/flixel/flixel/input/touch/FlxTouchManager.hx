@@ -177,6 +177,7 @@ class FlxTouchManager implements IFlxInputManager
 		{
 			touch = recycle(Std.int(FlashEvent.stageX), Std.int(FlashEvent.stageY), FlashEvent.touchPointID, FlashEvent.pressure);
 		}
+		touch.startContact();
 		touch.input.press();
 	}
 
@@ -189,6 +190,7 @@ class FlxTouchManager implements IFlxInputManager
 
 		if (touch != null)
 		{
+			touch.setXY(Std.int(FlashEvent.stageX), Std.int(FlashEvent.stageY));
 			touch.input.release();
 		}
 	}

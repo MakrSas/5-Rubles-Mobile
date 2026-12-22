@@ -4,6 +4,7 @@ import flixel.FlxCamera;
 import flixel.addons.transition.FlxTransitionableState;
 import flixel.math.FlxMath;
 import flixel.math.FlxPoint.FlxBasePoint;
+import flixel.text.FlxText;
 import flixel.util.typeLimit.NextState;
 
 import game.backend.data.jsons.StageData;
@@ -124,9 +125,35 @@ class LoadingState extends MusicBeatSubstate
 	}
 
 	var currentUsedThread:Int = 0;
+	var loadingError:String;
+	var errorText:flixel.text.FlxText;
+
+	function failLoading(error:Dynamic):Void
+	{
+		game.backend.utils.IOSDiagnostics.error("Loading " + (callbacks?.curID ?? ""), error);
+		if (loadingError != null) return;
+		loadingError = Std.string(error);
+		startedLoading = false;
+		canLeave = false;
+		if (callbacks != null) callbacks.active = false;
+		Log('Failed to load assets: $loadingError', RED);
+		var detail = loadingError.length > 180 ? loadingError.substr(0, 180) + "..." : loadingError;
+		errorText = new FlxText(40, 0, FlxG.width - 80,
+			"Loading failed. Tap or press Back to return.\n" + (callbacks?.curID ?? "") + "\n" + detail, 20);
+		errorText.setFormat(null, 20, 0xFFFFFFFF, "center", FlxTextBorderStyle.OUTLINE, 0xFF000000);
+		errorText.scrollFactor.set();
+		errorText.screenCenter(Y);
+		add(errorText);
+	}
 
 	public override function update(elapsed:Float)
 	{
+		if (loadingError != null)
+		{
+			if (controls.BACK || FlxG.keys.justPressed.ENTER || game.mobile.utils.TouchUtil.justPressed)
+				game.backend.system.states.MusicBeatState.switchState(new game.states.MainMenuState());
+			return;
+		}
 		if (dirtyUpdateGraphics && currentUsedThread == 0)
 		{
 			ClientPrefs.cacheOnGPU = oldGPUCacheAllowed;
@@ -155,6 +182,19 @@ class LoadingState extends MusicBeatSubstate
 		}
 		if (startedLoading)
 		{
+			#if mobile
+			// Bitmap and audio initialization can touch native UI or GL state.
+			// Run one queued operation per frame on the iOS/Android main thread.
+			if (funcsPrepare.length > 0)
+			{
+				var task = funcsPrepare.shift();
+				if (task != null)
+				{
+					try task(this) catch (error:Dynamic) failLoading(error);
+					dirtyUpdateGraphics = true;
+				}
+			}
+			#else
 			while (funcsPrepare.length > 0 && currentUsedThread < maxThreadsAllowed)
 			{
 				var i = funcsPrepare.shift();
@@ -169,9 +209,10 @@ class LoadingState extends MusicBeatSubstate
 					currentUsedThread--;
 					dirtyUpdateGraphics = true;
 				});
-				asyncLoader.onError(_ ->
+				asyncLoader.onError(error ->
 				{
-					Log('Failed load assets: ${asyncLoader.error}', RED);
+					currentUsedThread--;
+					failLoading(error);
 				});
 
 				/*
@@ -182,6 +223,7 @@ class LoadingState extends MusicBeatSubstate
 				});
 				*/
 			}
+			#end
 		}
 		super.update(elapsed);
 	}
@@ -277,7 +319,8 @@ class LoadingState extends MusicBeatSubstate
 			callback(() -> {
 				if (isExists || Assets.cache.hasSound(path) || Assets.exists(path))
 				{
-					Assets.getSound(path);
+					if (Assets.getSound(path) == null)
+						throw 'Could not decode sound: $path';
 				}
 			});
 		});
@@ -358,11 +401,18 @@ class LoadingState extends MusicBeatSubstate
 	public function loadAtlasAlt(path:String)
 	{
 		var noExt = PathUtil.withoutExtension(path);
+		// Preload lists can contain either the texture or its atlas metadata.
+		// The entries already contain the assets/ prefix.
+		var imagePath = AssetsPaths.IMAGE_REGEX.match(path) ? path : '$noExt.png';
+		if (!Assets.exists(imagePath)) return;
 		var callback = callbacks.add('atlas: ' + noExt);
 		if (callback == null) return;
 		callback(() -> {
-			if (Paths.getAtlas(noExt) == null)
-				loadImageAlt(path);
+			// JSON beside a texture may describe an Animate spritemap.
+			// Its frames are parsed by the appropriate atlas loader on use.
+			var hasMetadata = Assets.exists('$noExt.xml') || Assets.exists('$noExt.txt');
+			if (!hasMetadata || AssetsPaths.getFrames(noExt, true) == null)
+				loadImageAlt(imagePath);
 			/*
 			var imagesToLoad:Array<String> = [];
 

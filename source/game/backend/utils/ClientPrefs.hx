@@ -32,7 +32,20 @@ class ClientPrefs
 {
 	@:noCompletion var saveFields:Array<String>;
 
+	public var forgiveHoldEnds:Bool = true;
 	public var downScroll:Bool = false;
+	public var invertMenuScroll:Bool = false;
+	#if TOUCH_CONTROLS
+	public var vSliceControls:Bool = false;
+	public var disableSideBorders:Bool = false;
+	#end
+	#if ALLOW_HAPTICS
+	public var hapticsMode:String = "All";
+	public var hapticsIntensity:Float = 1;
+	#end
+
+	public function gameplayDownScroll():Bool
+		return #if TOUCH_CONTROLS vSliceControls || #end downScroll;
 	public var middleScroll:Bool = false;
 	public var opponentStrums:Bool = true;
 
@@ -53,8 +66,7 @@ class ClientPrefs
 	public var fpsScale(default, set):Percent = 1;
 	@:noCompletion function set_fpsScale(i)
 	{
-		if (Main.fpsVar != null)
-			Main.fpsVar.scaleX = Main.fpsVar.scaleY = i;
+		Main.fpsVar?.applyDisplayScale(i);
 		return fpsScale = i;
 	}
 	public var showCurretFPS:Bool = true;

@@ -332,9 +332,16 @@ function onCreate()
 	PauseSubState.songName = "5pause";
 
 	// healthBar
-	healthBarBar = new Bar(0, FlxG.height * (ClientPrefs.downScroll ? 0.09 : 0.89), 'healthBar', () -> health, 0, 2);
+	healthBarBar = new Bar(0, FlxG.height * (arrowControls ? 0.1 : (ClientPrefs.gameplayDownScroll() ? 0.09 : 0.89)), 'healthBar', () -> health, 0, 2);
 	healthBarBar.screenCenter(X);
 	healthBarBar.setColors(FlxColor.RED, FlxColor.LIME);
+	if (arrowControls)
+	{
+		healthBarBar.barOffset.set(4, 4);
+		healthBarBar.barWidth = Std.int(healthBarBar.bg.width - 8);
+		healthBarBar.barHeight = Std.int(healthBarBar.bg.height - 8);
+		healthBarBar.updateBar();
+	}
 
 	timeText = new FlxFixedText(0, 0, 0, "");
 	timeText.setFormat(Paths.font("VCR OSD Mono Cyr.ttf"), 16, FlxColor.WHITE, null, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
@@ -347,7 +354,12 @@ function onCreate()
 	botplayTxt = new FlxText(0, 10, 0, "BOTPLAY");
 	botplayTxt.setFormat(Paths.font("VCR OSD Mono Cyr.ttf"), 18, FlxColor.WHITE, 'center', FlxTextBorderStyle.OUTLINE_FAST, FlxColor.BLACK);
 	botplayTxt.borderSize = 1.2;
-	botplayTxt.x = FlxG.width - 10 - botplayTxt.width;
+	if (arrowControls)
+	{
+		botplayTxt.screenCenter(X);
+		botplayTxt.y = healthBarBar.y + 78;
+	}
+	else botplayTxt.x = FlxG.width - 10 - botplayTxt.width;
 	botplayTxt.visible = cpuControlled;
 
 	slash = new FlxSprite();
@@ -493,7 +505,7 @@ function onUpdateHud()
 		beatIcons = beatIconsTwist;
 		for (icon in iconsGroup.members)
 		{
-			icon.y = healthBarBar.centerPoint.y - 75.0;
+			icon.y = (arrowControls ? healthBarBar.y + 4 : healthBarBar.centerPoint.y) - 75.0;
 		}
 		onUpdateHealthPost(health);
 	}

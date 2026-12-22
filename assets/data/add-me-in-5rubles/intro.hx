@@ -3,6 +3,7 @@ var old_onCountdownStarted = multiShit.variables.get("onCountdownStarted");
 multiShit.variables.set("onCountdownStarted", () ->
 {
 	old_onCountdownStarted();
+	if (arrowControls) return;
 
 	var gfStrums = getVar("gfStrums");
 	var temp = gfStrums.position.x;

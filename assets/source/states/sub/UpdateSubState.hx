@@ -104,7 +104,7 @@ function create() {
 	toggleBlurScreen(true, time);
 	new FlxTimer().start(time - 0.1, _ -> _enableButtons = true);
 
-	FlxG.mouse.visible = true;
+	Main.setMenuCursorVisible(true);
 }
 function createPost() {
 	closeCallback = () -> {

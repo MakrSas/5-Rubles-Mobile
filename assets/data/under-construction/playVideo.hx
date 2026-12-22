@@ -94,9 +94,49 @@ function onEvent(name:String, value1:String, value2:String, value3:String, strum
 	}
 }
 
+var videoMatte:FlxSprite;
+var matteTarget:FlxSprite;
+
+function fitVideo(video:FlxSprite)
+{
+	if (video != matteTarget)
+	{
+		if (videoMatte != null)
+			remove(videoMatte, true);
+		matteTarget = video;
+		if (video != null)
+		{
+			if (videoMatte == null)
+			{
+				videoMatte = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+				videoMatte.scrollFactor.set();
+			}
+			videoMatte.camera = video.camera;
+			insert(PlayState.instance.members.indexOf(video), videoMatte);
+		}
+	}
+	if (video == null || video.frameWidth <= 0 || video.frameHeight <= 0)
+		return;
+
+	var cam = video.camera;
+	var w = cam.width / cam.scaleX;
+	var h = cam.height / cam.scaleY;
+	var factor = Math.min(w / video.frameWidth, h / video.frameHeight);
+	video.scrollFactor.set();
+	video.scale.set(factor, factor);
+	video.updateHitbox();
+	video.setPosition((cam.width - video.width) / 2, (cam.height - video.height) / 2);
+	videoMatte.scale.set(w + 2, h + 2);
+	videoMatte.updateHitbox();
+	videoMatte.setPosition((cam.width - videoMatte.width) / 2, (cam.height - videoMatte.height) / 2);
+	videoMatte.alpha = video.alpha;
+}
+
 var skipTime = 30000;
 function onUpdatePost(elapsed:Float)
 {
+	var activeVideo = myVideoPlayer.alive && myVideoPlayer.exists ? myVideoPlayer : getVar("play_video");
+	fitVideo(activeVideo != null && activeVideo.exists ? activeVideo : null);
 	if (!skipText.skipped && Conductor.songPosition > skipTime)
 		skipText.disable();
 

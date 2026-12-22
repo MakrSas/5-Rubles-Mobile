@@ -30,21 +30,7 @@ static var curRow = 0;
 static var isTitle = true;
 static var preloaded = false;
 
-static final songsList = [
-	"black2blue",
-	"black2blue-picomix",
-	"rubls",
-	"rubls-picomix",
-	"nokia",
-	"nokiaredarmix",
-	"rofls",
-	"roflspivomix",
-	"bezdari",
-	"bezdarinaisonjimix",
-	"bezdariamalgamatmix",
-	"hernya",
-	"hernyamorumix",
-];
+static final songsList = FreeplayStateRubles.songsList;
 
 static final bonusSongList = ["add-me-in-5rubles", "matematika", "under-construction"];
 static final titleScreenEasterTextsKeys = ["Окей, раз просишь -\nвот тебе по-жёсткому и без воды про 5RUBLES:"];
@@ -358,6 +344,7 @@ var bgDoorMemeMode = false;
 
 // томас :)
 var tomatotoma:FlxSprite;
+var pressTomato:Dynamic;
 var tomasSound:FlxSound;
 var tomasDeathYell:FlxSound;
 var tomasVasBeaten = false;
@@ -450,18 +437,18 @@ function create()
 
 	// поигарем?
 	isBasketball = (allSongsIsUnloked && locked.length == 1 && locked[0] == "under-construction");
+	diagnostic("Menu: basketball=" + isBasketball + " locked=" + Std.string(locked));
 	if (isBasketball)
 	{
 		// фейковый перезапуск игры хехе
-		if (!FlxG.save.data.special.uc_encounter)
+		if (FlxG.save.data.special.uc_encounter != true)
 		{
-			// ЛУЧШЕ НА ВСЯКИЙ ВЫЕБАТЬ ВСЕ ПЕРЕХОДЫ!!!
-			// for (trans in Main.transition.members)
-			//	trans.finish();
-			// Оно их ёбет это да, до смерти - PurSk
-
-			FlxG.save.data.special.uc_encounter = isTitle = isShowingTexts = true;
-			FlxG.save.flush();
+			__globalScript__.setVar("openDiscordSubMenu", false);
+			isTitle = true;
+			isShowingTexts = true;
+			selectedSomethin = false;
+			curRow = 0;
+			curSelected = 1;
 		}
 		Log("поиграем? :)", TColor.RED);
 	}
@@ -616,7 +603,7 @@ function create()
 	tomasSound.play();
 	tomasDeathYell = FlxG.sound.load(Paths.sound("vertoletdead"), 0);
 
-	FlxMouseEvent.add(tomatotoma, _ ->
+	pressTomato = _ ->
 	{
 		if (!tomasVasBeaten && subState == null /*&& !forMouseClick*/)
 		{
@@ -646,7 +633,8 @@ function create()
 				});
 			});
 		}
-	}, null, null, null, false, true, false);
+	};
+	if (!SwipeUtil.touchMode) FlxMouseEvent.add(tomatotoma, pressTomato, null, null, null, false, true, false);
 
 	add(buttons = new FlxSpriteGroup());
 	var backBullshit = new FlxSprite(0, 0, Paths.image("mainmenu/backbullshit"));
@@ -686,16 +674,25 @@ function create()
 		// 	return;
 
 		if (id != curSelected || row != curRow)
+		{
+			HapticUtil.vibrate(0, 0.01, 0.5);
 			changeItemByIndex(id, row, false, true);
+		}
 		else
+		{
+			HapticUtil.vibrate(0, 0.05, 1);
 			onAccept();
+		}
 	}
 	var onOverButt = spr -> if (subState == null && !isTitle && !selectedSomethin)
 	{
 		var row = Std.int(spr.ID / 10);
 		var id = spr.ID % 10;
-		if (id != curSelected || row != curRow) // && !optionShit[row][id].locked
+		if (id != curSelected || row != curRow)
+		{
+			HapticUtil.vibrate(0, 0.01, 0.5);
 			changeItemByIndex(id, row, true, true);
+		}
 	}
 	for (row in 0...optionShit.length)
 		for (i => data in optionShit[row])
@@ -742,7 +739,7 @@ function create()
 			menuItem.ID = row * 10 + i;
 			menuItems[row].push(menuItem);
 			buttons.add(menuItem);
-			FlxMouseEvent.add(menuItem, onPressButt, null, onOverButt, null, false, true, false);
+			if (!SwipeUtil.touchMode) FlxMouseEvent.add(menuItem, onPressButt, null, onOverButt, null, false, true, false);
 		}
 
 	buttons.scrollFactor.set();
@@ -750,7 +747,7 @@ function create()
 	buttons.x = FlxG.width;
 
 	discordIcon = new DiscordIcon(1190, 335);
-	discordIcon.addMouseEvent(() ->
+	if (!SwipeUtil.touchMode) discordIcon.addMouseEvent(() ->
 	{
 		if (selectedSomethin)
 			return;
@@ -797,7 +794,7 @@ function create()
 	add(discordIcon);
 	menuItems[2].push(discordIcon);
 
-	FlxG.mouse.visible = true;
+	Main.setMenuCursorVisible(true);
 	// Updating Discord Rich Presence
 	#if DISCORD_RPC
 	DiscordClient.changePresence("In the Menus", null);
@@ -864,6 +861,7 @@ function create()
 
 	if (isShowingTexts)
 	{
+		diagnostic("Menu: starting title sequence");
 		FlxG.camera.zoom -= 0.75;
 		if (FlxG.sound.music == null) FlxG.sound.playMusic(Paths.music("freakyMenu"), 0);
 		var introSound = FlxG.sound.load(Paths.music("freakyMenuIntro"));
@@ -932,10 +930,17 @@ function create()
 				maintext.alpha += 0.07;
 				if (timer.kill)
 				{
+					diagnostic("Menu: title sequence finished");
 					Main.fpsVar.alpha = 1;
 					maintext.kill();
 					blacky.kill();
 					isShowingTexts = false;
+					// Only consume the encounter once the fake reboot reaches the title.
+					if (isBasketball && FlxG.save.data.special.uc_encounter != true)
+					{
+						FlxG.save.data.special.uc_encounter = true;
+						FlxG.save.flush();
+					}
 					FlxG.camera.flash(FlxColor.WHITE, 0.8, null, true);
 					updateMusicVolumeState();
 					if (isValidNewUpdate)
@@ -1583,7 +1588,9 @@ function postUpdate(elapsed:Float)
 
 function titleUpdate(elapsed:Float)
 {
-	if (controls.ACCEPT || (!forMouseClick && FlxG.mouse.justPressed))
+	SwipeUtil.poll(FlxG.state);
+	if (SwipeUtil.hit(tomatotoma)) pressTomato(tomatotoma);
+	if (controls.ACCEPT || (!forMouseClick && (SwipeUtil.tap != null || (!SwipeUtil.touchMode && FlxG.mouse.justPressed))))
 	{
 		if (FlxG.sound.music == null || !FlxG.sound.music.active)
 			FlxG.sound.playMusic(Paths.music('freakyMenu'));
@@ -1636,21 +1643,49 @@ function titleUpdate(elapsed:Float)
 
 function mainUpdate(elapsed:Float)
 {
+	SwipeUtil.poll(FlxG.state);
+	if (SwipeUtil.hit(tomatotoma)) pressTomato(tomatotoma);
+	if (discordIcon.hitPointer(SwipeUtil.tap))
+	{
+		changeItem(0, 2, false);
+		onAccept();
+		return;
+	}
+	if (SwipeUtil.tap != null)
+	{
+		for (items in menuItems) for (spr in items)
+		{
+			if (spr == discordIcon || !SwipeUtil.hit(spr)) continue;
+			var row = Std.int(spr.ID / 10);
+			var id = spr.ID % 10;
+			if (row == curRow && id == curSelected)
+			{
+				HapticUtil.vibrate(0, 0.05, 1);
+				onAccept();
+			}
+			else
+			{
+				HapticUtil.vibrate(0, 0.01, 0.5);
+				changeItemByIndex(id, row, false, true);
+			}
+			return;
+		}
+	}
 	if ((optionShit[curRow]?.length ?? 0) > 1)
 	{
-		if (!FlxG.keys.pressed.SHIFT && FlxG.mouse.wheel != 0)
-			changeItem(FlxMath.signOf(-FlxG.mouse.wheel), curRow, true);
-		else if (controls.UI_UP_P)
+		if (!FlxG.keys.pressed.SHIFT && SwipeUtil.wheel != 0)
+			changeItem(FlxMath.signOf(-SwipeUtil.wheel), curRow, true);
+		else if (controls.UI_UP_P || SwipeUtil.dy < 0)
 			changeItem(-1, curRow, true);
-		else if (controls.UI_DOWN_P)
+		else if (controls.UI_DOWN_P || SwipeUtil.dy > 0)
 			changeItem(1, curRow, true);
 	}
 
-	if (FlxG.keys.pressed.SHIFT && FlxG.mouse.wheel != 0)
-		changeItem(0, curRow + FlxMath.signOf(-FlxG.mouse.wheel), true);
-	else if (controls.UI_LEFT_P)
+	if (FlxG.keys.pressed.SHIFT && SwipeUtil.wheel != 0)
+		changeItem(0, curRow + FlxMath.signOf(-SwipeUtil.wheel), true);
+	else if (controls.UI_LEFT_P || SwipeUtil.dx < 0)
 		changeItem(0, curRow - 1, true);
-	else if (controls.UI_RIGHT_P)
+	else if (controls.UI_RIGHT_P || SwipeUtil.dx > 0)
 		changeItem(0, curRow + 1, true);
 
 	if (controls.BACK)
@@ -1973,8 +2008,8 @@ class DeleteProgressSubState extends FlxSubState
 		add(windowText);
 		add(tomsk);
 
-		FlxMouseEvent.add(buttonNo, _ -> if (!blocked) accept(), null, _ -> if (!blocked) switchButtons(false), null, false, true, false);
-		FlxMouseEvent.add(buttonYes, _ -> if (!blocked) accept(), null, _ -> if (!blocked) switchButtons(true), null, false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(buttonNo, _ -> if (!blocked) accept(), null, _ -> if (!blocked) switchButtons(false), null, false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(buttonYes, _ -> if (!blocked) accept(), null, _ -> if (!blocked) switchButtons(true), null, false, true, false);
 
 		openCallback = () ->
 		{
@@ -2028,7 +2063,14 @@ class DeleteProgressSubState extends FlxSubState
 			return;
 		}
 
-		if (controls.UI_LEFT_P || controls.UI_RIGHT_P)
+		SwipeUtil.poll(this);
+		if (SwipeUtil.hit(buttonNo) || SwipeUtil.hit(buttonYes))
+		{
+			switchButtons(SwipeUtil.hit(buttonYes));
+			accept();
+			return;
+		}
+		if (controls.UI_LEFT_P || controls.UI_RIGHT_P || SwipeUtil.dx != 0)
 			switchButtons(!delete);
 		else if (controls.ACCEPT)
 			accept();
@@ -2247,7 +2289,7 @@ class DiscordSubState extends FlxSubState
 			selection.alpha = 0;
 			selection.camera = camera;
 			selectionList.push(container.add(selection));
-			FlxMouseEvent.add(selection, _ -> loadLevel(_), null, _ -> changeAt(_.ID), _ -> changeAt(-1), false, true, false);
+			if (!SwipeUtil.touchMode) FlxMouseEvent.add(selection, _ -> loadLevel(_), null, _ -> changeAt(_.ID), _ -> changeAt(-1), false, true, false);
 		}
 
 		var last = selectionList[selectionList.length - 1];
@@ -2258,7 +2300,7 @@ class DiscordSubState extends FlxSubState
 		stream.frames = Paths.getSparrowAtlas('$path/streams');
 		fixSpriteScale(stream);
 		stream.camera = camera;
-		FlxMouseEvent.add(stream, _ -> randomStream(true), null, null, null, false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(stream, _ -> randomStream(true), null, null, null, false, true, false);
 
 		selectionText = new FlxSprite(771.45 * SCALE, 830 * SCALE);
 		selectionText.frames = Paths.getSparrowAtlas('$path/selection');
@@ -2397,7 +2439,8 @@ class DiscordSubState extends FlxSubState
 		if (blocked || !camera.alive)
 			return;
 
-		if (controls.BACK)
+		SwipeUtil.poll(this);
+		if (controls.BACK || icon.hitPointer(SwipeUtil.tap))
 		{
 			exit();
 			return;
@@ -2412,7 +2455,18 @@ class DiscordSubState extends FlxSubState
 			_lastSelectedSpr = null;
 		}
 
-		if (FlxG.keys.justPressed.SPACE)
+		if (SwipeUtil.tap != null)
+		{
+			for (selection in selectionList)
+				if (SwipeUtil.hit(selection))
+				{
+					changeAt(selection.ID);
+					loadLevel(selection);
+					return;
+				}
+		}
+
+		if (FlxG.keys.justPressed.SPACE || SwipeUtil.hit(stream))
 			randomStream(true);
 
 		#if DEV_BUILD
@@ -2429,9 +2483,9 @@ class DiscordSubState extends FlxSubState
 
 		if (curSelected != -1 && controls.ACCEPT && !FlxG.keys.justPressed.SPACE)
 			loadLevel(selectionList[curSelected]);
-		else if (controls.UI_UP_P)
+		else if (controls.UI_UP_P || SwipeUtil.dy < 0)
 			change(-1);
-		else if (controls.UI_DOWN_P)
+		else if (controls.UI_DOWN_P || SwipeUtil.dy > 0)
 			change(1);
 	}
 
@@ -2748,6 +2802,23 @@ class DiscordIcon extends FlxAnimate
 					// border.exists = selected;
 			}
 		});
+	}
+
+	// The atlas is drawn around a negative symbol offset. Its FlxSprite hitbox
+	// covers the atlas frame at the origin, which is far from the visible icon.
+	public function hitPointer(pointer:flixel.input.FlxPointer):Bool
+	{
+		if (pointer == null || !exists || !visible || !alive) return false;
+		var p = pointer.getScreenPosition(camera);
+		var s = getScreenPosition(null, camera);
+		var left = s.x - 1173.55 * scale.x;
+		var top = s.y - 85.45 * scale.y;
+		var w = 53 * 1.51513671875 * scale.x;
+		var h = 54 * 1.51513671875 * scale.y;
+		var hit = p.x >= left - 12 && p.x <= left + w + 12 && p.y >= top - 12 && p.y <= top + h + 12;
+		p.put();
+		s.put();
+		return hit;
 	}
 
 	public function addMouseEvent(onMouseDown:() -> Void, onMouseOver:() -> Void, onMouseOut:() -> Void)

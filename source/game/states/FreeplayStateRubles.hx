@@ -1,5 +1,7 @@
 package game.states;
 
+import game.mobile.utils.SwipeUtil;
+
 import flixel.FlxG;
 import flixel.FlxCamera;
 import flixel.graphics.frames.FlxFrame;
@@ -29,6 +31,30 @@ import haxe.Json;
     The older FreeplayState remains available for engine and editor use. */
 class FreeplayStateRubles extends MusicBeatSubstate
 {
+    // 1.5 FreeplayState.boot stores all 13 tracks, including character mixes.
+    public static final songsList:Array<String> = [
+        "black2blue",
+        "black2blue-picomix",
+        "rubls",
+        "rubls-picomix",
+        "nokia",
+        "nokiaredarmix",
+        "rofls",
+        "roflspivomix",
+        "bezdari",
+        "bezdarinaisonjimix",
+        "bezdariamalgamatmix",
+        "hernya",
+        "hernyamorumix",
+    ];
+
+    static function completedFreeplay(completed:Array<String>):Bool
+    {
+        if (completed == null) return false;
+        for (song in songsList) if (!completed.contains(song)) return false;
+        return true;
+    }
+
     public static var reopenOnMenu:Bool = false;
     static var menuReturn:Bool = false;
     static var restorePending:Bool = false;
@@ -54,6 +80,17 @@ class FreeplayStateRubles extends MusicBeatSubstate
     public static function returnState():flixel.FlxState
     {
         game.objects.transitions.RublesTransition.useStickers();
+        // The last missing track can also be a mix played from the DVD screen.
+        var completed:Array<String> = FlxG.save.data.rubles5UnlockedSong;
+        #if ios
+        game.backend.utils.IOSDiagnostics.write("Freeplay return: completed=" + Std.string(completed) + " reopen=" + reopenOnMenu + " menu=" + menuReturn);
+        #end
+        if (completedFreeplay(completed) && completed.contains("add-me-in-5rubles")
+            && completed.contains("matematika") && !completed.contains("under-construction"))
+        {
+            discordOnMenu = false;
+            markMenuReturn();
+        }
         if (reopenOnMenu)
         {
             reopenOnMenu = false;
@@ -107,6 +144,7 @@ class FreeplayStateRubles extends MusicBeatSubstate
     var albumTween:FlxTween;
     var onDiscord:Void->Void;
     var unlockedDiscord:Bool = false;
+    var discordTime:Float = 0;
     var showingHelp:Bool = false;
     var wasMouseVisible:Bool;
     var scoreLerp:Float = 0;
@@ -121,6 +159,9 @@ class FreeplayStateRubles extends MusicBeatSubstate
         this.onDiscord = onDiscord;
     }
 
+    #if TOUCH_CONTROLS
+    var mobileBack:game.mobile.objects.MobileActionButton;
+    #end
     override function create()
     {
         uiCamera = new game.objects.improvedFlixel.FlxCamera();
@@ -130,7 +171,7 @@ class FreeplayStateRubles extends MusicBeatSubstate
         super.create();
         trace("Rubles Freeplay: creating screen");
         wasMouseVisible = FlxG.mouse.visible;
-        FlxG.mouse.visible = true;
+        game.Main.setMenuCursorVisible(true);
         menuMusic = FlxG.sound.music;
         if (menuMusic != null) menuMusic.pause();
 
@@ -184,8 +225,8 @@ class FreeplayStateRubles extends MusicBeatSubstate
         pig.animation.play("pig");
         add(pig);
         discord = new FlxSprite(0, 0, Paths.image("freeplay/discord-unlock"));
-        discord.setPosition(FlxG.width - discord.width * 0.65 - 24, 105);
-        discord.scale.set(0.65, 0.65);
+        discord.scrollFactor.set();
+        discord.screenCenter();
         discord.visible = unlockedDiscord;
         add(discord);
         if (players.length > 0)
@@ -212,6 +253,9 @@ class FreeplayStateRubles extends MusicBeatSubstate
         slideIn(clearDigits, 0, -950, 8);
         slideIn(stars, 0, -250, 8);
         for (player in players) slideIn(player, 1450, 950, 11);
+        #if TOUCH_CONTROLS
+        add(mobileBack = new game.mobile.objects.MobileActionButton(false, uiCamera, 0.45));
+        #end
         transitionBackdrop(true);
         trace("Rubles Freeplay: ready, " + players.length + " players");
     }
@@ -261,13 +305,12 @@ class FreeplayStateRubles extends MusicBeatSubstate
         var week:Dynamic = Json.parse(Assets.getText("assets/weeks/5rubles.json"));
         var completed:Array<String> = FlxG.save.data.rubles5UnlockedSong;
         if (completed == null) completed = [];
-        unlockedDiscord = true;
+        unlockedDiscord = completedFreeplay(completed) && FlxG.save.data.seenDiscordFreeplayHelp != true;
         var index = 0;
         for (song in (cast week.songs : Array<Dynamic>))
         {
             var name:String = song.songName;
             var key = Paths.formatToSongPath(name);
-            if (!completed.contains(key)) unlockedDiscord = false;
             var data:Dynamic = Reflect.field(ext, key);
             if (data == null) continue;
             var player = new RublesDVDPlayer(index++, name, data, completed);
@@ -284,6 +327,7 @@ class FreeplayStateRubles extends MusicBeatSubstate
         if (players.length == 0) return;
         if (!snap)
         {
+            if (delta != 0) game.mobile.haptics.HapticUtil.vibrate(0, 0.01, 0.5);
             if (choosingMix) current().restoreMix(0);
             choosingMix = false;
             current().unselect();
@@ -514,6 +558,7 @@ class FreeplayStateRubles extends MusicBeatSubstate
             return;
         }
         blocked = true;
+        game.mobile.haptics.HapticUtil.vibrate(0, 0.05, 0.5);
         reopenOnMenu = true;
         menuReturn = false;
         returnIndex = selected;
@@ -554,6 +599,12 @@ class FreeplayStateRubles extends MusicBeatSubstate
             if (menuMusic != null && menuMusic.exists) menuMusic.resume();
         }
         FlxG.sound.play(Paths.sound("freeplay/close"), 0.7);
+        if (discord.visible)
+        {
+            FlxG.save.data.seenDiscordFreeplayHelp = true;
+            FlxG.save.flush();
+            discord.visible = false;
+        }
         var cb = discordRequested ? onDiscord : null;
         transitionBackdrop(false);
         FlxTween.tween(background, {alpha: 0}, 0.25, {ease: FlxEase.cubeIn});
@@ -593,38 +644,47 @@ class FreeplayStateRubles extends MusicBeatSubstate
             previewPending = false;
             playPreview();
         }
+        SwipeUtil.poll(this);
+        var pointer:flixel.input.FlxPointer = SwipeUtil.tap;
+        if (!SwipeUtil.touchMode && FlxG.mouse.justPressed) pointer = FlxG.mouse;
         var c = Controls.instance;
-        if (c.BACK)
+        if (c.BACK #if TOUCH_CONTROLS || mobileBack.tapped() #end)
         {
             if (choosingMix) cancelChoice();
             else exitToMenu();
             return;
         }
-        if (unlockedDiscord && discord.visible && FlxG.mouse.justPressed && FlxG.mouse.overlaps(discord, uiCamera))
+        if (discord.visible)
         {
-            FlxG.save.data.seenDiscordFreeplayHelp = true;
-            FlxG.save.flush();
-            exitToMenu(true);
+            discordTime += elapsed;
+            if (discordTime >= 3 || c.ACCEPT || (pointer != null && pointer.overlaps(discord, uiCamera)))
+                exitToMenu(true);
             return;
         }
         if (choosingMix)
         {
             if (c.ACCEPT) confirmSong();
-            else if (c.UI_LEFT_P || FlxG.mouse.wheel > 0 || game.mobile.utils.SwipeUtil.swipeLeft)
+            else if (c.UI_LEFT_P || SwipeUtil.wheel > 0 || SwipeUtil.dx < 0)
             {
                 if (current().changeMix(-1)) mixChanged();
             }
-            else if (c.UI_RIGHT_P || FlxG.mouse.wheel < 0 || game.mobile.utils.SwipeUtil.swipeRight)
+            else if (c.UI_RIGHT_P || SwipeUtil.wheel < 0 || SwipeUtil.dx > 0)
             {
                 if (current().changeMix(1)) mixChanged();
             }
-            else if (FlxG.mouse.justPressed)
+            else if (pointer != null)
             {
-                var point = FlxG.mouse.getWorldPosition(uiCamera);
+                var point = pointer.getWorldPosition(uiCamera);
                 var p = current();
-                if (point.x >= p.x && point.x <= p.x + 489 && point.y >= p.y && point.y <= p.y + 104)
+                var direction = p.arrowAt(point.x, point.y);
+                if (direction != 0)
+                {
+                    if (p.changeMix(direction)) mixChanged();
+                }
+                else if (point.x >= p.x && point.x <= p.x + 489 && point.y >= p.y && point.y <= p.y + 104)
                     confirmSong();
                 else cancelChoice();
+                point.put();
             }
             return;
         }
@@ -644,14 +704,14 @@ class FreeplayStateRubles extends MusicBeatSubstate
             }
             holdTime += elapsed;
         }
-        if (c.UI_UP_P || (repeat && c.UI_UP) || FlxG.mouse.wheel > 0 || game.mobile.utils.SwipeUtil.swipeUp)
+        if (c.UI_UP_P || (repeat && c.UI_UP) || SwipeUtil.wheel > 0 || SwipeUtil.dy < 0)
             changeSelection(-1);
-        else if (c.UI_DOWN_P || (repeat && c.UI_DOWN) || FlxG.mouse.wheel < 0 || game.mobile.utils.SwipeUtil.swipeDown)
+        else if (c.UI_DOWN_P || (repeat && c.UI_DOWN) || SwipeUtil.wheel < 0 || SwipeUtil.dy > 0)
             changeSelection(1);
         else if (c.ACCEPT) acceptSelection();
-        else if (FlxG.mouse.justPressed)
+        else if (pointer != null)
         {
-            var mousePos = FlxG.mouse.getWorldPosition(uiCamera);
+            var mousePos = pointer.getWorldPosition(uiCamera);
             for (i => p in players)
             {
                 if (mousePos.x >= p.x && mousePos.x <= p.x + 489 &&
@@ -662,6 +722,7 @@ class FreeplayStateRubles extends MusicBeatSubstate
                     break;
                 }
             }
+            mousePos.put();
         }
     }
 
@@ -906,10 +967,21 @@ private class RublesDVDPlayer extends FlxSpriteGroup
             if (!completed.contains(Paths.formatToSongPath(m.r_song))) newStamp.visible = true;
     }
 
+    public function arrowAt(px:Float, py:Float):Int
+    {
+        // The artwork is only 14x25. Give each arrow a finger-sized target.
+        for (a in [arrow, right])
+            if (a.visible && Math.abs(px - a.x - a.width / 2) <= 38 &&
+                Math.abs(py - a.y - a.height / 2) <= 42)
+                return a == arrow ? -1 : 1;
+        return 0;
+    }
+
     public function changeMix(delta:Int):Bool
     {
         // The character mixes become selectable after the base song is completed.
         if (!baseCompleted() || mixes.length == 0 || delta == 0) return false;
+        game.mobile.haptics.HapticUtil.vibrate(0, 0.01, 0.5, 0.1);
         showDelay = 0;
         for (icon in icons)
         {

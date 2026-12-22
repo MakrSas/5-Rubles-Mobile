@@ -146,6 +146,12 @@ function onCreate()
 
 function onCountdownStarted()
 {
+	if (arrowControls)
+	{
+		add(gfStrumLine);
+		generateMiniOpponent(gfStrumLine);
+		return;
+	}
 	var targetAlpha:Float = opponentsAlphaNotes;
 	// if (middleScrollMode)
 	//	targetAlpha *= 0.35;
@@ -259,57 +265,77 @@ function onEvent(name:String, value1:String, value2:String, value3:String)
 					for (strum in playerStrums.members)
 						strum.playAnim("static");
 
-					var fromScale = gfStrums.scaleNoteFactor;
-					var toScale = 1.0; // playerStrums.scaleNoteFactor
-					var fromAlpha = gfStrums.members[0].alpha;
-					var toAlpha = 1; // playerStrums.members[0].alpha;
-					var gfPos = {from: gfStrums.position.x, to: gfStrums.position.x - 107.0};
-					// var playerPos = {from: playerStrums.position.x, to: playerStrums.position.x - 60.0};
-					if (middleScrollMode)
-					{
-						gfPos.from = gfStrums.position.x;
-						gfPos.to = playerStrums.position.x;
-						// playerPos.from = playerStrums.position.x;
-						// playerPos.to = gfStrums.position.x;
-						toScale = playerScaleNotes;
-					}
-
 					var time = Conductor.stepCrochet / 1000.0 * 3.5;
-					FlxTween.num(0.0, 1.0, time, {ease: FlxEase.backOut}, i ->
+					if (arrowControls)
 					{
-						gfStrums.scaleNoteFactor = FlxMath.lerp(fromScale, toScale, i);
-						gfStrums.position.x = FlxMath.lerp(gfPos.from, gfPos.to, i);
-						gfStrums.updateStrumsPos(null, null, true, false);
-						for (strum in gfStrums.members)
-							strum.alpha = FlxMath.lerp(fromAlpha, toAlpha, i);
-
-						// playerStrums.scaleNoteFactor = FlxMath.lerp(toScale, fromScale, i);
-						// playerStrums.position.x = FlxMath.lerp(playerPos.from, playerPos.to, i);
-						// playerStrums.updateStrumsPos(null, null, true, false);
-						var a = FlxMath.lerp(fromAlpha, toAlpha, i);
-						for (strum in playerStrums.members)
+						// Transfer the touch lanes immediately while the old receptors fall away.
+						gfStrumLine.downScroll = true;
+						gfStrumLine.regularNotes.visible = gfStrumLine.sustainNotes.visible = true;
+						gfStrums.position.set(playerStrums.position.x, playerStrums.position.y);
+						gfStrums.notesDistance = playerStrums.notesDistance;
+						gfStrums.scaleNoteFactor = playerStrums.scaleNoteFactor;
+						for (i => strum in gfStrums.members)
 						{
-							// strum.alpha = a;
-							strum.color = FlxColor.fromRGBFloat(a, a, a, 1.0);
+							var target = playerStrums.members[i].defPos;
+							strum.x = strum.defPos.x = target.x;
+							strum.y = strum.defPos.y = target.y;
+							strum.visible = true;
+							FlxTween.tween(strum, {alpha: 1}, time);
 						}
-					});
-
-					if (!middleScrollMode)
+					}
+					else
 					{
-						var fromX = opponentStrums.position.x;
-						var toX = opponentStrums.position.x + 127.0;
-						var fromScale = opponentStrums.scaleNoteFactor;
+						var fromScale = gfStrums.scaleNoteFactor;
 						var toScale = 1.0; // playerStrums.scaleNoteFactor
-						var fromAlpha = opponentStrums.members[0].alpha;
-						var toAlpha = 1; // привет дед макар playerStrums.members[0].alpha; // FlxMath.lerp(fromAlpha, playerStrums.members[0].alpha, 0.5)
-						FlxTween.num(0.0, 1.0, time, {/*startDelay: 1.0,*/ ease: FlxEase.quadInOut}, i ->
+						var fromAlpha = gfStrums.members[0].alpha;
+						var toAlpha = 1; // playerStrums.members[0].alpha;
+						var gfPos = {from: gfStrums.position.x, to: gfStrums.position.x - 107.0};
+						// var playerPos = {from: playerStrums.position.x, to: playerStrums.position.x - 60.0};
+						if (middleScrollMode)
 						{
-							opponentStrums.scaleNoteFactor = FlxMath.lerp(fromScale, toScale, i);
-							opponentStrums.position.x = FlxMath.lerp(fromX, toX, i);
-							opponentStrums.updateStrumsPos(null, null, true, false);
-							for (strum in opponentStrums.members)
+							gfPos.from = gfStrums.position.x;
+							gfPos.to = playerStrums.position.x;
+							// playerPos.from = playerStrums.position.x;
+							// playerPos.to = gfStrums.position.x;
+							toScale = playerScaleNotes;
+						}
+
+						FlxTween.num(0.0, 1.0, time, {ease: FlxEase.backOut}, i ->
+						{
+							gfStrums.scaleNoteFactor = FlxMath.lerp(fromScale, toScale, i);
+							gfStrums.position.x = FlxMath.lerp(gfPos.from, gfPos.to, i);
+							gfStrums.updateStrumsPos(null, null, true, false);
+							for (strum in gfStrums.members)
 								strum.alpha = FlxMath.lerp(fromAlpha, toAlpha, i);
+
+							// playerStrums.scaleNoteFactor = FlxMath.lerp(toScale, fromScale, i);
+							// playerStrums.position.x = FlxMath.lerp(playerPos.from, playerPos.to, i);
+							// playerStrums.updateStrumsPos(null, null, true, false);
+							var a = FlxMath.lerp(fromAlpha, toAlpha, i);
+							for (strum in playerStrums.members)
+							{
+								// strum.alpha = a;
+								strum.color = FlxColor.fromRGBFloat(a, a, a, 1.0);
+							}
 						});
+
+						if (!middleScrollMode)
+						{
+							var fromX = opponentStrums.position.x;
+							var toX = opponentStrums.position.x + 127.0;
+							var fromScale = opponentStrums.scaleNoteFactor;
+							var toScale = 1.0; // playerStrums.scaleNoteFactor
+							var fromAlpha = opponentStrums.members[0].alpha;
+							var toAlpha = 1; // привет дед макар playerStrums.members[0].alpha; // FlxMath.lerp(fromAlpha, playerStrums.members[0].alpha, 0.5)
+							FlxTween.num(0.0, 1.0, time, {/*startDelay: 1.0,*/ ease: FlxEase.quadInOut}, i ->
+							{
+								opponentStrums.scaleNoteFactor = FlxMath.lerp(fromScale, toScale, i);
+								opponentStrums.position.x = FlxMath.lerp(fromX, toX, i);
+								opponentStrums.updateStrumsPos(null, null, true, false);
+								for (strum in opponentStrums.members)
+									strum.alpha = FlxMath.lerp(fromAlpha, toAlpha, i);
+							});
+						}
 					}
 
 					var delay = (middleScrollMode ? time * 1.25 : time / 2.0);
@@ -342,6 +368,7 @@ function onEvent(name:String, value1:String, value2:String, value3:String)
 					gfStrumLine.cpuControlled = playerStrumLine.cpuControlled;
 					playerStrums = gfStrums;
 					playerStrumLine = gfStrumLine;
+					if (arrowControls) modManager.receptors[0] = playerStrums.members;
 
 					// GameOverSubstate.applyFromCharacter(gf);
 					gopro(gf);

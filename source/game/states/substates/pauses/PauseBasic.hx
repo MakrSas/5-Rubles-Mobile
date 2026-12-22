@@ -7,7 +7,8 @@ import game.objects.improvedFlixel.FlxFixedText;
 import game.states.playstate.PlayState;
 import game.states.substates.PauseSubState;
 import game.mobile.utils.SwipeUtil;
-import game.mobile.utils.TouchUtil;
+import game.mobile.utils.MobileSafeArea;
+import flixel.math.FlxRect;
 
 import flixel.addons.transition.FlxTransitionableState;
 import flixel.group.FlxGroup.FlxTypedGroup;
@@ -20,6 +21,7 @@ import openfl.system.System;
 
 class PauseBasic extends PauseSubState
 {
+	var safeArea:FlxRect;
 	var skipTimeText:FlxFixedText;
 	var skipTimeTracker:Alphabet;
 	var practiceText:FlxFixedText;
@@ -34,6 +36,8 @@ class PauseBasic extends PauseSubState
 		metadata = new FlxTypedGroup<FlxFixedText>();
 		add(metadata);
 		super.createUI();
+		safeArea = MobileSafeArea.getBounds();
+		FlxG.signals.gameResized.add(onSafeResize);
 
 		inline function setupFormat(txt:FlxText)
 		{
@@ -93,18 +97,7 @@ class PauseBasic extends PauseSubState
 		var func = FlxColor.interpolate.bind(bgColor, FlxColor.BLACK, _);
 		bgTween = FlxTween.num(0.0, 0.6, 0.4, {ease: FlxEase.quartInOut}, i -> bgColor = func(i));
 
-		var lastY:Float = 15;
-		var delay:Float = 0.1;
-		metadata.forEach(spr -> {
-			spr.alignment = RIGHT;
-			spr.x = FlxG.width - 20.0 - spr.width;
-			spr.y = lastY;
-			spr.alpha = 0.0;
-			// NOTE: numLines can't be less than 1
-			lastY += 32.0 * spr.textField.numLines;
-			FlxTween.tween(spr, {alpha: 1.0, y: spr.y + 5.0}, 0.4, {ease: FlxEase.quartOut, startDelay: delay});
-			delay += 0.1;
-		});
+		layoutMetadata(true);
 
 		// if (FlxG.random.bool()) startArtistTimer(); else  startCharterTimer();;
 
@@ -173,6 +166,8 @@ class PauseBasic extends PauseSubState
 
 	override function destroy()
 	{
+		FlxG.signals.gameResized.remove(onSafeResize);
+		if (safeArea != null) safeArea.put();
 		// if (charterFadeTween != null && charterFadeTween.active)
 		// 	charterFadeTween.cancel();
 		// charterFadeTween = null;
@@ -184,23 +179,76 @@ class PauseBasic extends PauseSubState
 		super.destroy();
 	}
 
+	function portraitMenu():Bool return Std.isOfType(FlxG.scaleMode, game.mobile.scaleModes.JopaScaleMode);
+
+	function layoutMetadata(animate:Bool)
+	{
+		if (safeArea == null || metadata == null) return;
+		var lastY = safeArea.y + 15;
+		var delay = 0.1;
+		final portrait = portraitMenu();
+		final width = portrait ? safeArea.width - 40 : Math.max(80, safeArea.width * 0.52 - 20);
+		metadata.forEach(spr -> {
+			FlxTween.cancelTweensOf(spr);
+			if (portrait) spr.size = 20;
+			spr.alignment = portrait ? CENTER : RIGHT;
+			spr.fieldWidth = width;
+			spr.x = safeArea.right - 20 - width;
+			spr.y = lastY;
+			lastY += (portrait ? 25 : 32) * Math.max(1, spr.textField.numLines);
+			if (animate)
+			{
+				spr.alpha = 0;
+				FlxTween.tween(spr, {alpha: 1.0, y: spr.y + 5}, 0.4, {ease: FlxEase.quartOut, startDelay: delay});
+				delay += 0.1;
+			}
+			else spr.alpha = 1;
+		});
+	}
+
+	function onSafeResize(width:Int, height:Int)
+	{
+		if (safeArea != null) safeArea.put();
+		safeArea = MobileSafeArea.getBounds();
+		layoutMetadata(false);
+		if (grpMenuShit != null)
+			for (item in grpMenuShit.members)
+				if (item != null) positionMenuItem(cast item);
+	}
+
+	function positionMenuItem(item:Alphabet)
+	{
+		if (portraitMenu())
+		{
+			final size = Math.min(0.75, (safeArea.width - 40) * item.scaleX / Math.max(1, item.width));
+			item.setScale(size);
+			item.distancePerItem.set(0, 60);
+			final row = menuItems.length <= 5 ? item.ID : item.targetY;
+			item.startPosition.set(safeArea.x + (safeArea.width - item.width) / 2, safeArea.y + safeArea.height * 0.39);
+			item.setPosition(item.startPosition.x, item.startPosition.y + row * 78);
+			return;
+		}
+		item.startPosition.set(safeArea.x + Math.min(90, safeArea.width * 0.07), safeArea.y + safeArea.height * 0.444);
+	}
+
 	override function update(elapsed:Float)
 	{
 		if (cantUnpause > 0)
 			cantUnpause -= elapsed;
 		if (subState == null && !itIsAccepted)
 		{
+			SwipeUtil.poll(this);
 			if (menuItems[curSelected] == 'Skip Time')
 			{
-				if (controls.UI_LEFT || controls.UI_RIGHT)
+				if (controls.UI_LEFT || controls.UI_RIGHT || SwipeUtil.dx != 0)
 				{
-					if (controls.UI_LEFT_P)
+					if (controls.UI_LEFT_P || SwipeUtil.dx < 0)
 					{
 						FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 						curTime -= 1000;
 						holdTime = 0;
 					}
-					if (controls.UI_RIGHT_P)
+					if (controls.UI_RIGHT_P || SwipeUtil.dx > 0)
 					{
 						FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 						curTime += 1000;
@@ -219,17 +267,18 @@ class PauseBasic extends PauseSubState
 				}
 			}
 			updateSkipTextStuff();
-			if (controls.UI_UP_P || SwipeUtil.swipeUp) changeSelection(-1);
+			if (controls.UI_UP_P || SwipeUtil.dy < 0) changeSelection(-1);
 
-			if (controls.UI_DOWN_P || SwipeUtil.swipeDown) changeSelection(1);
+			if (controls.UI_DOWN_P || SwipeUtil.dy > 0) changeSelection(1);
 
-			if ((controls.ACCEPT || (TouchUtil.justPressed && TouchUtil.touch.x < FlxG.width * 0.5)) && cantUnpause <= 0) onAccept(menuItems[curSelected]);
+			if ((controls.ACCEPT || (SwipeUtil.tap != null && SwipeUtil.tap.screenX < FlxG.width * 0.5)) && cantUnpause <= 0) onAccept(menuItems[curSelected]);
 		}
 		super.update(elapsed);
 	}
 
 	function onAccept(text:String)
 	{
+		game.mobile.haptics.HapticUtil.vibrate(0, 0.05, 1);
 		if (selectDifficulty)
 		{
 			switch text
@@ -327,6 +376,7 @@ class PauseBasic extends PauseSubState
 
 	function changeSelection(change:Int = 0):Void
 	{
+		if (change != 0) game.mobile.haptics.HapticUtil.vibrate(0, 0.01, 0.5);
 		curSelected = FlxMath.wrap(curSelected + change, 0, grpMenuShit.length - 1);
 
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
@@ -371,8 +421,10 @@ class PauseBasic extends PauseSubState
 		for (i in 0...menuItems.length)
 		{
 			item = new Alphabet(90, 320, menuItems[i], true);
-			item.isMenuItem = true;
+			item.ID = i;
 			item.targetY = i;
+			item.isMenuItem = !portraitMenu() || menuItems.length > 5;
+			if (safeArea != null) positionMenuItem(item);
 			grpMenuShit.add(item);
 
 			if(menuItems[i] == 'Skip Time')
@@ -400,6 +452,7 @@ class PauseBasic extends PauseSubState
 			return;
 
 		skipTimeText.x = skipTimeTracker.x + skipTimeTracker.width + 60;
+		if (safeArea != null) skipTimeText.x = Math.min(skipTimeText.x, safeArea.right - skipTimeText.width - 8);
 		skipTimeText.y = skipTimeTracker.y;
 		skipTimeText.alpha = skipTimeTracker.alpha;
 		// skipTimeText.visible = (skipTimeTracker.alpha >= 0.9);

@@ -82,6 +82,7 @@ class GameOverSubstate extends MusicBeatSubstate
 
 	override function create()
 	{
+		game.mobile.haptics.HapticUtil.vibrate(0, 0.1);
 		instance = this;
 		PlayState.instance.callOnScripts('onGameOverStart');
 

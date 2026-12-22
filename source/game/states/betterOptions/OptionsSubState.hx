@@ -24,6 +24,7 @@ import flixel.math.FlxMath;
 import flixel.math.FlxPoint;
 import flixel.input.keyboard.FlxKey;
 import flixel.input.mouse.FlxMouseEvent;
+import game.mobile.utils.SwipeUtil;
 import flixel.util.FlxDestroyUtil;
 
 import game.backend.data.StructureOptionsData;
@@ -206,7 +207,7 @@ class InputGroupText extends FlxTypedGroup<InputText>
 			txtSpr.text = txt ?? formatKey(key);
 			txtSpr.key = key;
 			if (key != null)
-				FlxMouseEvent.add(txtSpr, onPress, onRelease.bind(true), onOver, onOut, false, true, false);
+				if (!SwipeUtil.touchMode) FlxMouseEvent.add(txtSpr, onPress, onRelease.bind(true), onOver, onOut, false, true, false);
 			curX -= txtSpr.width;
 			txtSpr.setPosition(curX, (parent.bg.height - txtSpr.height) / 2);
 			add(txtSpr);
@@ -368,7 +369,7 @@ class ArrowPress extends FlxSprite
 		animation.play('idle');
 		color = 0xFF333333;
 		origScale = (scale.x + scale.y) / 2;
-		FlxMouseEvent.add(this, _ -> onPress(), _ -> onRelease(), /* null, */_ -> onOver(), _ -> onOut(), false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(this, _ -> onPress(), _ -> onRelease(), /* null, */_ -> onOver(), _ -> onOut(), false, true, false);
 	}
 
 	public override function update(elapsed:Float):Void
@@ -504,7 +505,7 @@ class CategoryArrowSpr extends FlxSprite
 		color = 0xFF333333;
 		angle = isLocked ? 0 : -90;
 		origScale = (scale.x + scale.y) / 2;
-		FlxMouseEvent.add(this, _ -> onPress(), _ -> onRelease(), _ -> onOver(), _ -> onOut(), false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(this, _ -> onPress(), _ -> onRelease(), _ -> onOver(), _ -> onOut(), false, true, false);
 	}
 
 	public override function update(elapsed:Float):Void
@@ -839,7 +840,7 @@ class OptionsSubState extends MusicBeatSubstate
 
 	static var curCategory:String = 'VISUAL UI';
 
-	var categories:Array<String> = ['VISUAL UI', 'GAMEPLAY', 'GRAPHICS', 'CONTROLS' #if DEV_BUILD , "DEV" #end];
+	var categories:Array<String> = ['VISUAL UI', 'GAMEPLAY', 'GRAPHICS', 'CONTROLS' #if TOUCH_CONTROLS , 'MOBILE' #end #if DEV_BUILD , "DEV" #end];
 
 	public var options:CustomList;
 	public var _members:Array<OptionSprite> = [];
@@ -990,7 +991,7 @@ class OptionsSubState extends MusicBeatSubstate
 				button2Url: presence.button2Url
 			});
 			#end
-			FlxG.mouse.visible = true;
+			game.Main.setMenuCursorVisible(true);
 			if (onOpen != null)
 				onOpen();
 		}
@@ -1178,8 +1179,14 @@ class OptionsSubState extends MusicBeatSubstate
 		createCategories();
 		onChangeCategory(null, true);
 		call("createPost");
+		#if TOUCH_CONTROLS
+		add(mobileBack = new game.mobile.objects.MobileActionButton(false, camOptions));
+		#end
 	}
 
+	#if TOUCH_CONTROLS
+	var mobileBack:game.mobile.objects.MobileActionButton;
+	#end
 	var isClosing:Bool = false;
 	public function goBack()
 	{
@@ -1303,22 +1310,20 @@ class OptionsSubState extends MusicBeatSubstate
 
 	function createCategories()
 	{
-		final centerX = FlxG.width / 1.85;
-		final factor = Math.max(800 / categories.length, 200);
-		final len = categories.length - 1;
+		var labelsWidth = 0.0;
 		underlineCategory = new FlxSprite().makeGraphic(1, 7, 0xFFFFFFFF);
 		underlineCategory.origin.x = 0;
 		for (i in _categoriesSprs) FlxMouseEvent.remove(i);
 		_categoriesSprs.clearArray();
 		for (i in 0...categories.length)
 		{
-			var txtObj = new FlxStaticText(centerX + (i - len / 2) * factor, 100, 0, categories[i]);
+			var txtObj = new FlxStaticText(0, 100, 0, categories[i]);
 			txtObj.setFormat(Paths.font('PhantomMuff Full Letters 1-1-5.ttf'), 24, 0xFFFFFFFF);
 			txtObj.cameras = [camOptions];
-			txtObj.x += txtObj.width / 2;
+			labelsWidth += txtObj.width;
 			txtObj.color = 0xFF999999;
 			add(txtObj);
-			FlxMouseEvent.add(txtObj, updateCategoryText, null, _ -> CursorManager.instance.cursor = 'button', _ -> CursorManager.instance.cursor = null,
+			if (!SwipeUtil.touchMode) FlxMouseEvent.add(txtObj, updateCategoryText, null, _ -> CursorManager.instance.cursor = 'button', _ -> CursorManager.instance.cursor = null,
 				false, true, false);
 			_categoriesSprs.push(txtObj);
 
@@ -1332,6 +1337,14 @@ class OptionsSubState extends MusicBeatSubstate
 				ease: FlxEase.cubeOut,
 				startDelay: i * 0.03
 			});
+		}
+
+		final gap = Math.min(64, (FlxG.width - labelsWidth) / (categories.length + 1));
+		var left = (FlxG.width - labelsWidth - gap * (categories.length - 1)) / 2;
+		for (label in _categoriesSprs)
+		{
+			label.x = Math.round(left);
+			left += label.width + gap;
 		}
 
 		categoreSprTarget ??= _categoriesSprs[categories.indexOf(curCategory)];
@@ -1357,7 +1370,7 @@ class OptionsSubState extends MusicBeatSubstate
 			return;
 		var oldText = categoreSprTarget;
 		categoreSprTarget = spr;
-		onChangeCategory(spr.text);
+		onChangeCategory(categories[_categoriesSprs.indexOf(spr)]);
 		oldTextTween?.cancel();
 		oldTextTween = FlxTween.color(oldText, 0.3, oldText.color, 0xFF999999, {ease: FlxEase.cubeOut});
 
@@ -1591,6 +1604,7 @@ class OptionsSubState extends MusicBeatSubstate
 		curLightShader?.updateAnim();
 		if (!isClosing)
 		{
+			if (subState == null) SwipeUtil.poll(this);
 			if (FlxG.mouse.visible && FlxG.mouse.justMoved)
 				mouseMode = true;
 			FlxG.sound.keysAllowed = !selectKey;
@@ -1629,7 +1643,7 @@ class OptionsSubState extends MusicBeatSubstate
 								FlxG.random.float(0.9, 1.05) * ClientPrefs.missVolume).pitch = FlxMath.roundDecimal(FlxG.random.float(0.9, 1.1), 2);
 						}
 					}
-					else if (FlxG.mouse.justPressed)
+					else if (FlxG.mouse.justPressed || SwipeUtil.tap != null)
 					{
 						curOption.controlText.selectedText = null;
 						selectKey = false;
@@ -1646,6 +1660,8 @@ class OptionsSubState extends MusicBeatSubstate
 			}
 			else if (allowControl)
 			{
+				if (subState == null #if TOUCH_CONTROLS && !SwipeUtil.hit(mobileBack) #end)
+					handleGesture();
 				if (optionsControls.ACCEPT)
 					onAccept(false);
 				else if (optionsControls.ACCEPT_R)
@@ -1674,18 +1690,18 @@ class OptionsSubState extends MusicBeatSubstate
 				if (controllerMode)
 				{
 					if (FlxG.gamepads.lastActive.anyJustPressed(BINDS_SWITCH))
-						updateCategoryText(_categoriesSprs[FlxMath.wrap(categories.indexOf(categoreSprTarget.text)
+						updateCategoryText(_categoriesSprs[FlxMath.wrap(_categoriesSprs.indexOf(categoreSprTarget)
 							+ (FlxG.gamepads.lastActive.pressed.LEFT_SHOULDER ? -1 : 1),
 							0, _categoriesSprs.length - 1)]);
 				}
 				else
 				{
 					if (FlxG.keys.justPressed.TAB)
-						updateCategoryText(_categoriesSprs[FlxMath.wrap(categories.indexOf(categoreSprTarget.text)
+						updateCategoryText(_categoriesSprs[FlxMath.wrap(_categoriesSprs.indexOf(categoreSprTarget)
 							+ (FlxG.keys.pressed.SHIFT ? -1 : 1),
 							0, _categoriesSprs.length - 1)]);
 					else if (FlxG.keys.justPressed.Q || FlxG.keys.justPressed.E)
-						updateCategoryText(_categoriesSprs[FlxMath.wrap(categories.indexOf(categoreSprTarget.text)
+						updateCategoryText(_categoriesSprs[FlxMath.wrap(_categoriesSprs.indexOf(categoreSprTarget)
 							+ (FlxG.keys.justPressed.Q ? -1 : 1),
 							0, _categoriesSprs.length - 1)]);
 				}
@@ -1725,7 +1741,7 @@ class OptionsSubState extends MusicBeatSubstate
 						updateChild(curOption);
 					}
 				}
-				if (optionsControls.BACK)
+				if (optionsControls.BACK #if TOUCH_CONTROLS || mobileBack.tapped() #end)
 					goBack();
 				if (curOption?.data.typeVar == INPUT && FlxG.mouse.justPressed)
 					curOption.controlText.selectedText = null;
@@ -1749,6 +1765,65 @@ class OptionsSubState extends MusicBeatSubstate
 			}
 		}
 		super.update(elapsed);
+	}
+
+	function handleGesture()
+	{
+		if (SwipeUtil.dy != 0)
+			onChangeOption(SwipeUtil.dy > 0);
+		else if (SwipeUtil.dx != 0)
+		{
+			if (curOption == null) onChangeOption(true);
+			final left = SwipeUtil.dx < 0;
+			onPressDir(left, true, true);
+			onPressDir(left, false);
+		}
+		else if (SwipeUtil.tap != null)
+		{
+			for (label in _categoriesSprs)
+				if (SwipeUtil.hit(label))
+				{
+					updateCategoryText(label);
+					return;
+				}
+			final point = SwipeUtil.tap.getScreenPosition(options);
+			final inside = point.x >= 0 && point.x < options.width && point.y >= 0 && point.y < options.height;
+			point.put();
+			if (!inside) return;
+			for (row in _members)
+			{
+				if (!options._members.members.contains(row) || !SwipeUtil.tap.overlaps(row.bg, options)) continue;
+				mouseMode = false;
+				curOption = row;
+				if (row.slider != null)
+				{
+					final pos = SwipeUtil.tap.getWorldPosition(options);
+					if (pos.x >= row.slider.x && pos.x <= row.slider.x + row.slider.width)
+					{
+						row.slider.onPressed();
+						row.slider.updateSlider((pos.x - row.slider.x) / row.slider.width);
+						row.slider.onRelease();
+					}
+					pos.put();
+				}
+				else if (row.controlText != null)
+				{
+					for (key in row.controlText.members)
+						if (key != null && SwipeUtil.tap.overlaps(key, options))
+						{
+							row.controlText.onRelease(true, key);
+							break;
+						}
+				}
+				else
+				{
+					final left = row.arrowLeft != null && SwipeUtil.tap.overlaps(row.arrowLeft, options);
+					onPressDir(left, true, true);
+					onPressDir(left, false);
+				}
+				break;
+			}
+		}
 	}
 
 	function onChangeOption(down:Bool)

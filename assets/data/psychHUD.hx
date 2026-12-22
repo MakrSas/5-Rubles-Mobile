@@ -57,6 +57,12 @@ var popUpTweenManager:FlxTweenManager;
 
 var timeTextText:FlxFixedText;
 var timeBarBar:Bar;
+public var psychDisplayLength:Float = 0;
+
+function psychTimePercent()
+{
+	return psychDisplayLength > 0 ? songPercent * songLength / psychDisplayLength : songPercent;
+}
 
 function onCreatePost()
 {
@@ -71,7 +77,13 @@ function onCreatePost()
 	scoreTxt = new FlxText(100, healthBarBar.y + 36, FlxG.width, "");
 	scoreTxt.setFormat(Paths.font("VCR OSD Mono Cyr.ttf"), 18, FlxColor.WHITE, 'center', FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 	scoreTxt.borderSize = 1.2;
-	scoreTxt.screenCenter(X);
+	if (arrowControls)
+	{
+		scoreTxt.fieldWidth = FlxG.width;
+		scoreTxt.alignment = "center";
+		scoreTxt.setPosition(0, healthBarBar.y + 30);
+	}
+	else scoreTxt.screenCenter(X);
 	scoreTxt.antialiasing = false;
 
 	// кэширование
@@ -92,9 +104,10 @@ function onCreatePost()
 	timeTextText.borderSize = 2;
 	timeTextText.active = false;
 	// timeTextText.visible = !ClientPrefs.hideTime;
-	if(ClientPrefs.downScroll) timeTextText.y = FlxG.height - 45;
+	if (arrowControls) timeTextText.screenCenter(X);
+	else if(ClientPrefs.gameplayDownScroll()) timeTextText.y = FlxG.height - 45;
 
-	timeBarBar = new Bar(0, 0, 'timeBar', function() return songPercent);
+	timeBarBar = new Bar(0, 0, 'timeBar', psychTimePercent);
 	timeBarBar.x = timeTextText.x;
 	timeBarBar.y = timeTextText.y + (timeTextText.height / 4);
 	timeBarBar.alpha = 0;
@@ -118,7 +131,8 @@ function onCreatePost()
 	botplayTxt.borderSize = 1.25;
 	botplayTxt.visible = cpuControlled;
 	botplayTxt.active = false;
-	if(ClientPrefs.downScroll)
+	if (arrowControls) botplayTxt.y = healthBarBar.y + 70;
+	else if(ClientPrefs.gameplayDownScroll())
 		botplayTxt.y = timeBarBar.y - 78;
 	botplayTxt.screenCenter(X);
 	botplayTxt.camera = camHUD;
@@ -273,7 +287,7 @@ function onUpdateHud()
 		flipHealthBar = twistHudScript.getVar("flipHealthBarTwist");
 		for (icon in iconsGroup.members)
 		{
-			icon.y = healthBarBar.centerPoint.y - 75.0;
+			icon.y = (arrowControls ? healthBarBar.y + 4 : healthBarBar.centerPoint.y) - 75.0;
 		}
 
 		if (middleScrollMode)
@@ -321,9 +335,10 @@ function onUpdateHud()
 			// назад стандартные настройки
 			healthBarBar.remove(healthBarBar.bg, true);
 			healthBarBar.add(healthBarBar.bg);
-			@:bypassAccessor healthBarBar.barWidth = Std.int(healthBarBar.bg.width - 6);
-			@:bypassAccessor healthBarBar.barHeight = Std.int(healthBarBar.bg.height - 6);
-			healthBarBar.barOffset.set(3, 3);
+			@:bypassAccessor healthBarBar.barWidth = Std.int(healthBarBar.bg.width - (arrowControls ? 8 : 6));
+			@:bypassAccessor healthBarBar.barHeight = Std.int(healthBarBar.bg.height - (arrowControls ? 8 : 6));
+			if (arrowControls) healthBarBar.barOffset.set(4, 4);
+			else healthBarBar.barOffset.set(3, 3);
 			healthBarBar.updateBar();
 			// healthBarBar.leftBar.pixelPerfectRender = null;
 			// healthBarBar.leftBar.pixelPerfectPosition = false;
@@ -465,7 +480,7 @@ function healthBarUpdatePsych(elapsed:Float)
 		final curTime:Float = Math.max(0, Conductor.songPosition - ClientPrefs.noteOffset);
 		final prevTime = songPercent * songLength;
 		songPercent = curTime / songLength;
-		if (prevTime % 1000 > curTime % 1000)
+		if (psychDisplayLength > 0 || prevTime % 1000 > curTime % 1000)
 		{
 			updateTimeTextPsych();
 		}
@@ -498,10 +513,14 @@ function healthBarUpdatePsych(elapsed:Float)
 	}
 }
 
+var lastPsychSeconds = -1;
 public function updateTimeTextPsych()
 {
-	var secondsTotal:Int = Math.floor(((1 - songPercent) * songLength) / 1000);
+	var duration = psychDisplayLength > 0 ? psychDisplayLength : songLength;
+	var secondsTotal:Int = Math.floor((duration - songPercent * songLength) / 1000);
 	if(secondsTotal < 0) secondsTotal = 0;
+	if (secondsTotal == lastPsychSeconds) return;
+	lastPsychSeconds = secondsTotal;
 
 	var minutesRemaining:Int = Math.floor(secondsTotal / 60);
 	var secondsRemaining:String = Std.string(secondsTotal % 60);

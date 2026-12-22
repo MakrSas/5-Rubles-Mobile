@@ -98,7 +98,7 @@ function loadDudesData():Void
 
 function create()
 {
-	FlxG.mouse.visible = true;
+	Main.setMenuCursorVisible(true);
 	FlxG.sound.music.fadeOut(0.6, FlxMath.EPSILON);
 
 	music = loadSound(Paths.music("5bossa"), 0, true, false, FlxG.sound.defaultMusicGroup);
@@ -185,8 +185,8 @@ function create()
 		updateTweenSpeedMult();
 	}
 
-	FlxMouseEvent.add(arrowUp, onDownArrow.bind(_, -1), onUpArrow, onOverArrow, onOutArrow, false, true, false);
-	FlxMouseEvent.add(arrowDown, onDownArrow.bind(_, 1), onUpArrow, onOverArrow, onOutArrow, false, true, false);
+	if (!SwipeUtil.touchMode) FlxMouseEvent.add(arrowUp, onDownArrow.bind(_, -1), onUpArrow, onOverArrow, onOutArrow, false, true, false);
+	if (!SwipeUtil.touchMode) FlxMouseEvent.add(arrowDown, onDownArrow.bind(_, 1), onUpArrow, onOverArrow, onOutArrow, false, true, false);
 
 	exit = new FlxSprite(20, 630);
 	exit.frames = Paths.getSparrowAtlas("credits/exit");
@@ -194,7 +194,7 @@ function create()
 	exit.animation.addByPrefix("press", "уходи нажатие", 0, false);
 	exit.animation.play("idle");
 
-	FlxMouseEvent.add(exit, _ -> if (subState == null) goBack(), backToIdle, _ -> onArrow = true, onOutArrow, false, true, false);
+	if (!SwipeUtil.touchMode) FlxMouseEvent.add(exit, _ -> if (subState == null) goBack(), backToIdle, _ -> onArrow = true, onOutArrow, false, true, false);
 
 	checkContainer = new FlxTypedSpriteGroup();
 	checkContainer.ID = 0;
@@ -255,7 +255,15 @@ function postUpdate(elapsed:Float)
 {
 	if (subState == null)
 	{
-		if (controls.ACCEPT || (!onArrow && FlxG.mouse.justPressed && curIcon.overlapsPoint(FlxG.mouse.getScreenPosition(null, point))))
+		SwipeUtil.poll(FlxG.state);
+		if (SwipeUtil.dy < 0 || SwipeUtil.hit(arrowUp)) change(-1, true);
+		else if (SwipeUtil.dy > 0 || SwipeUtil.hit(arrowDown)) change(1, true);
+		else if (SwipeUtil.hit(exit))
+		{
+			goBack();
+			return;
+		}
+		else if (controls.ACCEPT || SwipeUtil.hit(curIcon) || (!SwipeUtil.touchMode && !onArrow && FlxG.mouse.justPressed && curIcon.overlapsPoint(FlxG.mouse.getScreenPosition(null, point))))
 		{
 			var targetDude = dudes[curSelected];
 			var socialsData:Array<Array<String>> = [];
@@ -603,17 +611,17 @@ class SocialsScreen extends FlxSubState
 		arrowLeft.animation.addByIndices("idle", "socials_arrow", [0], null, 24, false);
 		arrowLeft.animation.addByIndices("press", "socials_arrow", [1], null, 24, false);
 		arrowLeft.animation.play("idle");
-		FlxMouseEvent.add(arrowLeft, _ -> change(-1), backToIdle, null, backToIdle, false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(arrowLeft, _ -> change(-1), backToIdle, null, backToIdle, false, true, false);
 
 		arrowRight = new FlxSprite(882, 338);
 		arrowRight.frames = arrowFrames;
 		arrowRight.animation.addByIndices("idle", "socials_arrow", [0], null, 24, false);
 		arrowRight.animation.addByIndices("press", "socials_arrow", [1], null, 24, false);
 		arrowRight.animation.play("idle");
-		FlxMouseEvent.add(arrowRight, _ -> change(1), backToIdle, null, backToIdle, false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(arrowRight, _ -> change(1), backToIdle, null, backToIdle, false, true, false);
 
 		exitButton = new FlxSprite(890, 238, Paths.image("credits/socials/close"));
-		FlxMouseEvent.add(exitButton, _ -> goBack(), null, null, null, false, true, false);
+		if (!SwipeUtil.touchMode) FlxMouseEvent.add(exitButton, _ -> goBack(), null, null, null, false, true, false);
 
 		setupSocialItems();
 
@@ -695,22 +703,23 @@ class SocialsScreen extends FlxSubState
 
 		if (busy) return;
 
-		if (controls.ACCEPT || (
-			FlxG.mouse.justReleased && CoolUtil.mouseOverlapping(iconContainer.members[curSelected], null, this.camera)
+		SwipeUtil.poll(this);
+		if (controls.ACCEPT || SwipeUtil.hit(iconContainer.members[curSelected]) || (
+			!SwipeUtil.touchMode && FlxG.mouse.justReleased && CoolUtil.mouseOverlapping(iconContainer.members[curSelected], null, this.camera)
 		))
 		{
 			iconContainer.members[curSelected].openSocial();
 		}
 
-		if (controls.BACK)
+		if (controls.BACK || SwipeUtil.hit(exitButton))
 		{
 			goBack();
 			return;
 		}
 
-		if (controls.UI_LEFT_P)
+		if (controls.UI_LEFT_P || SwipeUtil.dx < 0 || SwipeUtil.hit(arrowLeft))
 			change(-1);
-		else if (controls.UI_RIGHT_P)
+		else if (controls.UI_RIGHT_P || SwipeUtil.dx > 0 || SwipeUtil.hit(arrowRight))
 			change(1);
 
 		if (controls.UI_LEFT_R)

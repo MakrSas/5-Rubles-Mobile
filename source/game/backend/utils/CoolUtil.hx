@@ -838,7 +838,7 @@ class CoolUtil
 		#if UI_POPUPS
 		if (!ClientPrefs.displErrsWindow)
 		{
-			FlxG.mouse.visible = true;
+			game.Main.setMenuCursorVisible(true);
 			game.backend.utils.Notifications.show(title, message, Warning);
 		}
 		else

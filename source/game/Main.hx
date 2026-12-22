@@ -11,6 +11,10 @@ import flixel.util.FlxPool;
 import flixel.util.FlxSignal;
 
 import game.Config;
+#if TOUCH_CONTROLS
+import game.mobile.scaleModes.JopaScaleMode;
+import game.states.playstate.PlayState;
+#end
 import game.backend.CrashHandler;
 import game.backend.assets.*;
 import game.backend.system.macros.AssetsMacro;
@@ -29,6 +33,9 @@ import game.objects.transitions.TransitionsGroup;
 import haxe.io.Path;
 
 import lime.app.Application;
+#if ios
+import lime.system.System;
+#end
 import lime.utils.Assets as LimeAssets;
 import lime.utils.AssetType;
 
@@ -49,6 +56,12 @@ import openfl.utils.*;
 #end
 class Main extends flixel.FlxGame
 {
+	public static function setMenuCursorVisible(visible:Bool):Void
+	{
+		if (FlxG.mouse != null)
+			FlxG.mouse.visible = #if mobile false #else visible #end;
+	}
+
 	public static function main():Void
 	{
 		#if (mac && cpp)
@@ -60,9 +73,18 @@ class Main extends flixel.FlxGame
 		#if extension-androidtools
 		Sys.setCwd(Path.addTrailingSlash(VERSION.SDK_INT > 30 ? Context.getObbDir() : Context.getExternalFilesDir()));
 		#elseif ios
+		game.backend.assets.IOSBundleAssets.register();
 		Sys.setCwd(System.documentsDirectory);
 		#end
 		LogsGame.init();
+		#if ios
+		game.backend.utils.IOSDiagnostics.write("=== iOS launch ===");
+		final previousTrace = haxe.Log.trace;
+		haxe.Log.trace = (value:Dynamic, ?info:haxe.PosInfos) -> {
+			game.backend.utils.IOSDiagnostics.write("TRACE " + (info == null ? "" : info.fileName + ":" + info.lineNumber + " ") + Std.string(value));
+			previousTrace(value, info);
+		};
+		#end
 
 		initAccess();
 
@@ -510,8 +532,38 @@ class Main extends flixel.FlxGame
 		FlxG.bitmap.clearCache();
 
 		// Finally assign and create the new state
-		_state = _nextState.createInstance();
+		#if ios
+		game.backend.utils.IOSDiagnostics.write("State create begin: " + Std.string(_nextState));
+		#end
+		try { _state = _nextState.createInstance(); }
+		catch (error:Dynamic)
+		{
+			game.backend.utils.IOSDiagnostics.error("State construction " + Std.string(_nextState), error);
+			throw error;
+		}
+		#if ios
+		game.backend.utils.IOSDiagnostics.write("State constructed: " + Type.getClassName(Type.getClass(_state)));
+		#end
 		_state._constructor = _nextState;
+		#if TOUCH_CONTROLS
+		final playing = Std.isOfType(_state, PlayState);
+		final portrait = playing && PlayState.SONG != null && StringTools.startsWith(PlayState.SONG.song.toLowerCase(), "jopotr4ss-");
+		final wasPortrait = Std.isOfType(FlxG.scaleMode, JopaScaleMode);
+		if (portrait)
+		{
+			(cast _state : PlayState).arrowControls = false;
+			if (!wasPortrait) FlxG.scaleMode = new JopaScaleMode();
+		}
+		else
+		{
+			final wide = playing && ClientPrefs.disableSideBorders;
+			if (wasPortrait || wide != Std.isOfType(FlxG.scaleMode, game.mobile.scaleModes.WideScaleMode))
+				FlxG.scaleMode = wide ? new game.mobile.scaleModes.WideScaleMode() : new flixel.system.scaleModes.RatioScaleMode();
+		}
+		// The default camera was allocated before switching out of the previous scale mode.
+		FlxG.camera.setSize(FlxG.width, FlxG.height);
+		if (wasPortrait != portrait) JopaScaleMode.setPortrait(portrait);
+		#end
 		_nextState = null;
 
 		if (_gameJustStarted)
@@ -536,6 +588,19 @@ class Main extends flixel.FlxGame
 		skipNextTickUpdate = true;
 		inSwitchStatus = false;
 	}
+
+	#if TOUCH_CONTROLS
+	override function updateInput():Void
+	{
+		super.updateInput();
+		game.mobile.utils.SwipeUtil.beginFrame();
+		#if mobile
+		// Options widgets also listen to mouse presses before the state update.
+		if (game.states.betterOptions.OptionsSubState.instance != null)
+			FlxG.mouse.reset();
+		#end
+	}
+	#end
 
 	public override function onEnterFrame(t)
 	{

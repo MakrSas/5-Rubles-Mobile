@@ -236,8 +236,8 @@ class FreeplayState extends MusicBeatState
 			}
 			if (songs.length > 0)
 			{
-				if (FlxG.mouse.wheel != 0)
-					changeItem(FlxG.mouse.wheel > 0 ? -1 : 1);
+				if (game.mobile.utils.SwipeUtil.wheel != 0)
+					changeItem(game.mobile.utils.SwipeUtil.wheel > 0 ? -1 : 1);
 				else
 				{
 					if (controls.UI_UP_P)

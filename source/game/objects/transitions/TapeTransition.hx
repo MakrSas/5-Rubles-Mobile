@@ -24,7 +24,7 @@ class TapeTransition extends StateTransition
     @:allow(game.objects.transitions.TransitionsGroup)
     function new(group:TransitionsGroup)
     {
-        camera = new FlxCamera();
+        camera = new FlxCamera(0, 0, FlxG.initialWidth, FlxG.initialHeight);
         camera.bgColor = FlxColor.TRANSPARENT;
         sprites = new FlxTypedGroup<FlxSprite>();
         sprites.camera = camera;
@@ -76,7 +76,7 @@ class TapeTransition extends StateTransition
         }
         setChildIndex(camera.flashSprite, numChildren - 1);
         vignette = new FlxSprite(0, 0, Paths.image("transitionSwag/tape/vignette"));
-        vignette.setGraphicSize(FlxG.width, FlxG.height);
+        vignette.setGraphicSize(FlxG.initialWidth, FlxG.initialHeight);
         vignette.updateHitbox();
         vignette.scrollFactor.set();
         vignette.alpha = 0;
@@ -103,7 +103,24 @@ class TapeTransition extends StateTransition
             row.showFrame(isTransIn ? 8 : -1, 0);
         }
         switchTime = end + (isTransIn ? 9 : 8) / 24;
+        resizeTape();
+    }
+
+    override function onResize(width:Int, height:Int)
+    {
+        if (visible) resizeTape();
+    }
+
+    function resizeTape()
+    {
+        // The atlas and roll paths use the original 1280-wide stage. The
+        // same rows survive the switch between wide gameplay and a 16:9 menu.
+        final scale = FlxG.scaleMode.scale;
+        if (scale.x <= 0 || scale.y <= 0) return;
+        scaleX = FlxG.scaleMode.gameSize.x / (FlxG.initialWidth * scale.x);
+        scrollRect = new openfl.geom.Rectangle(0, 0, FlxG.initialWidth * scale.x, FlxG.initialHeight * scale.y);
         camera.onResize();
+        camera.updateFlashSpritePosition();
     }
 
     override function update()
@@ -119,6 +136,7 @@ class TapeTransition extends StateTransition
             if (!row.started)
             {
                 row.started = true;
+                game.mobile.haptics.HapticUtil.vibrate(0, 0.01, 0.125);
                 var sound = isTransIn ? "strech_On" : "strech_Off";
                 var channel = FlxG.sound.play(Paths.sound("stickersounds/lenta/" + sound), 0.9);
                 #if FLX_PITCH
@@ -165,7 +183,7 @@ private class TapeRow
         this.flipped = flipped;
         x = FlxG.random.float(-5, 5);
         tilt = FlxG.random.float(-3, 3);
-        camera = new FlxCamera(0, 0, FlxG.width + 204, 212, 1);
+        camera = new FlxCamera(0, 0, FlxG.initialWidth + 204, 212, 1);
         camera.bgColor = FlxColor.TRANSPARENT;
         bg = atlas("bg", "Danger lemta fnf");
         var pool = names.copy();
@@ -205,7 +223,7 @@ private class TapeRow
     {
         final scale = FlxG.scaleMode.scale;
         camera.onResize();
-        camera.flashSprite.x = (FlxG.width * 0.5 + x) * scale.x;
+        camera.flashSprite.x = (FlxG.initialWidth * 0.5 + x) * scale.x;
         camera.flashSprite.y = (y + 49) * scale.y;
         camera.flashSprite.rotation = tilt;
         camera.clearDrawStack();

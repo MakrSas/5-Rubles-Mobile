@@ -11,7 +11,7 @@
 		package="com.redar13.twist.main"
 		company="Redar13"
 	/>
-	<app if="mobile native" title="FNF Twist Engine" packageName="com.redar13.deftwist" package="com.redar13.deftwist"/>
+	<app if="mobile native" title="5 Rubles 12 Kopecks" packageName="com.redar13.twist.main" package="com.redar13.twist.main"/>
 
 	<launchImage path="artStuff/twistEngine_psychEdition.png" if="ios"/>
 
@@ -75,12 +75,12 @@
 	<!-- <define name="UPDATE_FEATURE" unless="hl" if="desktop"/> --> <!-- todo: Android support -->
 	<!-- <define name="THREE_D_ALLOWED" /> -->
 	<define name="USE_SYS_ASSETS" unless="mobile || web"/> <!-- todo: Android support -->
-	<define name="EMBED_FILES" unless="web" if="RELEASE_BUILD" value="*.hx|*.lua" />
+	<define name="EMBED_FILES" unless="web || mobile" if="RELEASE_BUILD" value="*.hx|*.lua" />
 	<define name="VIDEOS_ALLOWED" unless="hl" if="cpp" />
 	<haxedef name="ZIPLIBS_ALLOWED" unless="mobile"/>
 	<define name="ALLOW_HAPTICS" if="mobile" />
-	<define name="ALLOW_EIGHTSINES" if="mobile" />
-	<define name="TOUCH_CONTROLS" if="mobile" />
+	<define name="ALLOW_EIGHTSINES" if="mobile use_extension_orientation" />
+	<define name="TOUCH_CONTROLS" if="mobile || mobile_test" />
 	<!--
 	<haxedef name="MUTEX_TRACES" if="sys target.threaded !no_traces" />
 	-->
@@ -153,7 +153,7 @@
 	</section>
 
 	<assets path="embedAssets" rename="assets" lib="embed" embed="true"/>
-	<assets path="mobileAssets" rename="assets" lib="assets" embed="false" if="mobile"/>
+	<assets path="mobileAssets" rename="assets" lib="assets" embed="false" if="mobile || mobile_test"/>
 
 	<section if="MODS_ALLOWED">
 		<assets path="example_mods" rename="mods" embed="false" />
@@ -250,7 +250,7 @@
 	<haxedef name="CPP_WINDOWS" if="cpp windows"/>
 	<haxedef name="CPP_LINUX" if="cpp linux"/>
 
-	<haxedef name="FLX_NO_TOUCH" if="desktop"/>
+	<haxedef name="FLX_NO_TOUCH" if="desktop" unless="mobile_test"/>
 	<!-- <haxedef name="FLX_NO_HEALTH"/> -->
 	<haxedef name="ANIMATE_NO_PIVOTPOINT"/>
 
@@ -325,22 +325,8 @@
 	<icon path="artStuff/iconOG.svg" size="2048" />
 	-->
 
-	<section unless="mobile">
-		<assets path='artStuff/iconTWAOG.png' rename='icon.png' if="linux" />
-		<icon path="artStuff/iconTWA16.png" priority="-5" size="16" />
-		<icon path="artStuff/iconTWA32.png" />
-		<icon path="artStuff/iconTWA64.png" size="64" />
-		<icon path="artStuff/iconTWAOG.png" size="128" />
-		<icon path="artStuff/iconTWAOG.png" size="256" />
-		<icon path="artStuff/iconTWAOG.png" size="512" />
-		<icon path="artStuff/iconTWAOG.png" size="1024" />
-		<icon path="artStuff/iconTWAOG.png" size="2048" />
-		<icon path="artStuff/iconTWAOG.png" />
-	</section>
-
-	<section if="mobile">
-		<icon path="artStuff/icon_mobile.png" />
-	</section>
+	<assets path="artStuff/matr4ss.png" rename="icon.png" if="linux" />
+	<icon path="artStuff/matr4ss.png" />
 
 	<!-- Setup defines from this project into game -->
 	<haxedef name="DEFAULT_EXCLUDE" if="DEFAULT_EXCLUDE" value="${DEFAULT_EXCLUDE}"/>
@@ -361,6 +347,10 @@
 	<haxedef name="TOUCH_CONTROLS" if="TOUCH_CONTROLS" value="${TOUCH_CONTROLS}"/>
 
 	<config:android target-sdk-version="33"/>
+	<architecture exclude="armv7" if="ANDROID_ARM64_ONLY" />
+	<android permission="android.permission.VIBRATE" if="android" />
+	<config:android target-sdk-version="34" build-tools-version="36.0.0" />
+	<config:ios deployment="15.0" allow-provisioning-updates="false" allow-provisioning-device-registration="false"/>
 
 	<haxedef name="BUILD_DIR" if="BUILD_DIR" value="${BUILD_DIR}"/>
 	<!-- <haxedef name="disable_preloader_assets" if="USE_SYS_ASSETS"/> -->

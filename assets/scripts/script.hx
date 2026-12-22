@@ -55,7 +55,9 @@ function onEndSong()
 		RublesTransition.useStickers();
 		lemtaFunk = false;
 
-
+		// Choose the menu at song completion, including after a retry.
+		if (curSong == "add-me-in-5rubles" || curSong == "matematika" || curSong == "under-construction")
+			FreeplayStateRubles.markMenuReturn();
 	}
 	// trace(isJopotr4ssDirtySave, curSong, StringTools.startsWiths(curSong, "jopotr4ss-"), FlxG.save.data.completedOneOfJopotr4ss);
 

@@ -28,7 +28,55 @@ class StructureOptionsData
 
 	public static var runtimeData:Map<String, Array<SaveOption>> = null;
 
+	static final holdEndsOption:SaveOption = {
+		display: "Forgive Hold Ends",
+		variableName: "forgiveHoldEnds",
+		description: "Release a long note up to 160 ms early without a miss.",
+	};
+
+	static final menuScrollOption:SaveOption = {
+		display: "INVERT MENU SCROLL",
+		variableName: "invertMenuScroll",
+		description: "Reverse menu swipe and mouse wheel navigation. Keyboard controls stay unchanged.",
+		changeInGameplay: true
+	};
+
 	public static var data:Map<String, Array<SaveOption>> = [
+		#if TOUCH_CONTROLS
+		"MOBILE" => [{
+			display: "Disable Side Borders",
+			variableName: "disableSideBorders",
+			description: "Use extra screen width during gameplay. Takes effect when a song starts."
+		}, {
+			display: "V-Slice Controls",
+			variableName: "vSliceControls",
+			description: "Tap the four arrows at the bottom of the screen. Notes scroll down toward them."
+		}
+		, menuScrollOption, holdEndsOption
+		#if ALLOW_HAPTICS
+		, {
+			display: "Haptics",
+			variableName: "hapticsMode",
+			typeVar: STR,
+			description: "Choose which events produce haptic feedback.",
+			arrayData: [
+				{variable: "All", display: "All"},
+				{variable: "Notes Only", display: "Notes Only"},
+				{variable: "None", display: "None"}
+			]
+		}, {
+			display: "Haptics Intensity",
+			variableName: "hapticsIntensity",
+			typeVar: FLOAT,
+			minValue: 0.1,
+			maxValue: 5,
+			decimals: 1,
+			scrollSpeed: 1,
+			description: "Intensity multiplier for haptic feedback."
+		}
+		#end
+		],
+		#end
 		"VISUAL UI" => [
 			{
 				display: "RECEPTORS OVERLAP",
@@ -327,6 +375,9 @@ class StructureOptionsData
 			}
 		],
 		"GAMEPLAY" => [
+			#if !TOUCH_CONTROLS
+			holdEndsOption,
+			#end
 			{
 				display: "DOWN SCROLL",
 				variableName: "downScroll",
@@ -553,6 +604,9 @@ class StructureOptionsData
 			// #end
 		],
 		"CONTROLS" => [
+			#if !TOUCH_CONTROLS
+			menuScrollOption,
+			#end
 			{
 				display: "NOTES",
 				variableName: null,

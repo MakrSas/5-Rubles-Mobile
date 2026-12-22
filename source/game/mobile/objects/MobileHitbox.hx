@@ -2,16 +2,12 @@ package game.mobile.objects;
 
 #if TOUCH_CONTROLS
 import game.objects.FunkinSprite;
-import game.objects.improvedFlixel.FlxCamera;
 import game.backend.utils.CoolUtil;
-import game.backend.utils.Controls;
 import game.states.playstate.PlayState;
 
-import flixel.input.touch.FlxTouch;
 import flixel.graphics.FlxGraphic;
 import flixel.group.FlxSpriteGroup;
 import flixel.util.FlxColor;
-import flixel.math.FlxPoint;
 import flixel.FlxG;
 
 import openfl.display.BitmapData;
@@ -28,10 +24,6 @@ class MobileHint extends FunkinSprite
 {
 	// 0 - Released | 1 - Pressed
 	static final HINT_ALPHA:Array<Float> = [0.00001, 0.3];
-
-	public var ignoreZone:Array<FunkinSprite> = [];
-
-	public var currentTouch:FlxTouch;
 
 	public var status:HintStatus = HintStatus.RELEASED;
 
@@ -50,84 +42,75 @@ class MobileHint extends FunkinSprite
 	{
 		super.update(elapsed);
 
-		handleTouch();
+		final game = PlayState.instance;
+		if (game == null || !(@:privateAccess game.startedCountdown) || game.paused || game.endingSong) return;
+		final target = game.playerStrums.members[noteIndex];
+		if (target == null) return;
 
-		this.alpha = CoolUtil.fpsLerp(this.alpha, HINT_ALPHA[status], 0.3, elapsed);
-	}
-
-	private function handleTouch():Void
-	{
-		final overlaps:Bool = checkOverlap();
-
-		if (currentTouch == null) return;
-
-		if (currentTouch.justReleased)
+		// Twist applies baseScale only while drawing the receptor. Follow its
+		// visible bounds when applying V-Slice's FunkinHint dimensions.
+		if (game.arrowControls)
 		{
-			performRelease();
+			final pixel = PlayState.isPixelStage;
+			final w = target.width * target.baseScale;
+			final h = target.height * target.baseScale;
+			// FunkinHint follows the receptor at 1.35x width. Twist scales the
+			// receptor only during drawing, so use its visible center here.
+			final center = target.x + target.width / 2;
+			final halfWidth = w * 1.35 / 2 + (pixel ? 93.05 / 2 : 0);
+			final pixelOffset = pixel ? 43.265 : 0;
+			var left = center - halfWidth - pixelOffset;
+			var right = center + halfWidth - pixelOffset;
+			// Wide displays and narrow skins can still leave a gap. Extend
+			// only the facing edges to share 16 units around the midpoint.
+			final lanes = game.playerStrums.members;
+			final prev = noteIndex > 0 ? lanes[noteIndex - 1] : null;
+			final nextLane = lanes[noteIndex + 1];
+			if (prev != null)
+				left = Math.min(left, (center + prev.x + prev.width / 2) / 2 - 8);
+			if (nextLane != null)
+				right = Math.max(right, (center + nextLane.x + nextLane.width / 2) / 2 + 8);
+			setSize(right - left, h * 8 + (pixel ? 118 : 0));
+			setPosition(left,
+				target.y + (target.height - h) / 2 - 220 - (pixel ? 57.65 : 0));
+			alpha = 0;
 		}
 
-		if (status == HintStatus.PRESSED && !overlaps)
+		// A lane stays held until its last finger leaves. Sliding between lanes
+		// releases the old direction and presses the new one on the same frame.
+		var held = false;
+		var freshPress = false;
+		final inputCamera = game.camControls;
+		for (touch in FlxG.touches.list)
 		{
-			performRelease(true);
-		}
-	}
-
-	private function checkOverlap():Bool
-	{
-		for (camera in cameras)
-		{
-			for (touch in FlxG.touches.list)
+			if (touch.pressed && !touch.overlaps(game.mobilePause, game.camControls)
+				&& touch.overlaps(this, inputCamera))
 			{
-				final worldPos:FlxPoint = touch.getWorldPosition(camera, this._point);
-
-				for (object in ignoreZone)
+				held = true;
+				if (touch.justPressed)
 				{
-					final ignoredWorldPos:FlxPoint = touch.getWorldPosition(camera, object._point);
-
-					if (overlapsPoint(ignoredWorldPos, true, camera))
-						return false;
-				}
-
-				if (overlapsPoint(worldPos, true, camera))
-				{
-					handleStatus(touch);
-
-					return true;
+					freshPress = true;
+					break;
 				}
 			}
 		}
-
-		return false;
-	}
-
-	private function handleStatus(touch:FlxTouch):Void
-	{
-		if (touch != null && (touch.justPressed || (touch.pressed && status == HintStatus.RELEASED)))
+		#if mobile_test
+		if (FlxG.mouse.pressed && !FlxG.mouse.overlaps(game.mobilePause, game.camControls)
+			&& FlxG.mouse.overlaps(this, inputCamera))
 		{
-			currentTouch = touch;
-
-			performPress();
+			held = true;
+			freshPress = freshPress || FlxG.mouse.justPressed;
 		}
-	}
-
-	private function performPress():Void
-	{
-		this.status = HintStatus.PRESSED;
-
-		handleInput(this.noteIndex);
-
-		trace("pressed hint");
-	}
-
-	private function performRelease(out:Bool = false):Void
-	{
-		if (!out) currentTouch = null;
-
-		this.status = HintStatus.RELEASED;
-
-		handleInput(this.noteIndex, true);
-
-		trace("released hint");
+		#end
+		final next = held ? HintStatus.PRESSED : HintStatus.RELEASED;
+		// FunkinButton.updateStatus also dispatches a new tap on an occupied lane.
+		if (next != status || (game.arrowControls && freshPress))
+		{
+			status = next;
+			handleInput(noteIndex, !held);
+		}
+		if (!game.arrowControls)
+			alpha = CoolUtil.fpsLerp(alpha, HINT_ALPHA[status], 0.3, elapsed);
 	}
 
 	// Taken from https://github.com/FunkinDroidTeam/Funkin/blob/develop/source/funkin/mobile/ui/FunkinHitbox.hx
@@ -150,14 +133,10 @@ class MobileHint extends FunkinSprite
 	@:access(game.states.playstate.PlayState)
 	private static function handleInput(noteIndex:Int, shouldRelease:Bool = false):Void
 	{
-		if (PlayState.instance == null || Controls.instance == null) return;
-
-		var bind:Array<Int> = Controls.instance.keyboardBinds.get(PlayState.instance.keysArray[noteIndex]);
-		var key:Int = PlayState.getKeyFromEvent(PlayState.instance.keysArray, bind[0]);
 		if (shouldRelease)
-			PlayState.instance.keyReleased(key);
+			PlayState.instance.keyReleased(noteIndex);
 		else
-			PlayState.instance.keyPressed(key);
+			PlayState.instance.keyPressed(noteIndex);
 	}
 }
 

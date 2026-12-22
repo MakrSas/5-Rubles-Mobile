@@ -12,14 +12,9 @@ class MainMacro
 		#if !display
 		if (Context.defined("display")) return;
 
-		var missing:Bool = false;
-		while(!sys.FileSystem.exists("./assets/images/dog.png"))
-		{
-			missing = true;
-			Sys.print("WHERE IS MY DOG.PNG?!");
-		}
-		if (missing)
-			Sys.println("\n\n\nDon't\ndo\nthis\nagain.\n\n");
+		// Xcode runs Haxe from the generated project directory.
+		try Context.resolvePath("assets/images/dog.png") catch (_:Dynamic)
+			Context.error("Missing assets/images/dog.png", Context.currentPos());
 		#end
 	}
 	public static function checkUpdaterFeature()

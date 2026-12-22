@@ -1,117 +1,92 @@
 package game.mobile.utils;
 
 import flixel.FlxG;
+import flixel.input.FlxPointer;
 
-/**
- * Utility class for handling swipe gestures in HaxeFlixel and dispatching signals for different swipe directions.
- */
+/** One gesture per contact, owned by the menu where the finger went down. */
+@:keep
 class SwipeUtil
 {
-	/**
-	 * Indicates if there is a down swipe gesture detected.
-	 */
-	public static var swipeDown(get, never):Bool;
+	public static final touchMode = #if mobile true #else false #end;
+	public static var tap(default, null):FlxPointer;
+	public static var dx(default, null):Int = 0;
+	public static var dy(default, null):Int = 0;
+	public static var wheel(get, never):Float;
+	static function get_wheel():Float return FlxG.mouse.wheel * (ClientPrefs.invertMenuScroll ? -1 : 1);
 
-	/**
-	 * Indicates if there is a left swipe gesture detected.
-	 */
-	public static var swipeLeft(get, never):Bool;
+	#if TOUCH_CONTROLS
+	static var owner:Dynamic;
+	static var cancelled:Dynamic;
+	static var id:Int;
+	static var polled:Bool;
 
-	/**
-	 * Indicates if there is a right swipe gesture detected.
-	 */
-	public static var swipeRight(get, never):Bool;
+	// Called after input updates, including while PlayState is paused.
+	public static function beginFrame()
+	{
+		if (!polled) owner = cancelled = null;
+		polled = false;
+		tap = null;
+		dx = dy = 0;
+	}
+	#end
 
-	/**
-	 * Indicates if there is an up swipe gesture detected.
-	 */
-	public static var swipeUp(get, never):Bool;
-
-	/**
-	 * Indicates if there is any swipe gesture detected.
-	 */
-	public static var swipeAny(get, never):Bool;
-
-	/**
-	 * Determines if there is a down swipe in the FlxG.swipes array.
-	 *
-	 * @return True if any swipe direction is down, false otherwise.
-	 */
-	@:noCompletion
-	static function get_swipeDown():Bool
+	public static function poll(menu:Dynamic):Void
 	{
 		#if TOUCH_CONTROLS
-		for (swipe in FlxG.swipes)
+		if (!polled)
 		{
-			return (swipe.degrees > -135 && swipe.degrees < -45 && swipe.distance > 20);
+			polled = true;
+			// A held gameplay note or the finger that opened pause belongs
+			// to the previous screen. Only count contacts begun in this menu.
+			if (cancelled == menu)
+			{
+				for (contact in FlxG.touches.list)
+					if (contact.pressed) return;
+				cancelled = null;
+				return;
+			}
+			cancelled = null;
+			var t:flixel.input.touch.FlxTouch = null;
+			for (contact in FlxG.touches.list)
+			{
+				if (!contact.pressed && !contact.justReleased) continue;
+				if (!contact.newContact && (owner != menu || id != contact.touchPointID)) continue;
+				if (t != null)
+				{
+					cancelled = menu;
+					owner = null;
+					return;
+				}
+				t = contact;
+			}
+			if (t == null)
+			{
+				owner = null;
+				return;
+			}
+			owner = menu;
+			id = t.touchPointID;
+			final horizontal = t.screenX - t.contactX;
+			final vertical = t.screenY - t.contactY;
+			// A short drag or a swipe that returns to the origin never confirms.
+			if (!t.justReleased) return;
+			owner = null;
+			if (t.maxDistanceSquared <= 16 * 16) tap = t;
+			else if (Math.abs(horizontal) >= 36 && Math.abs(horizontal) > Math.abs(vertical))
+				dx = (horizontal < 0 ? -1 : 1) * (ClientPrefs.invertMenuScroll ? -1 : 1);
+			else if (Math.abs(vertical) >= 36)
+				dy = (vertical < 0 ? -1 : 1) * (ClientPrefs.invertMenuScroll ? -1 : 1);
+			return;
 		}
+		// A second menu updating during the same frame cannot reuse the release.
+		tap = null;
+		dx = dy = 0;
 		#end
-
-		return false;
 	}
 
-	/**
-	 * Determines if there is a right swipe in the FlxG.swipes array.
-	 *
-	 * @return True if any swipe direction is right, false otherwise.
-	 */
-	@:noCompletion
-	static function get_swipeLeft():Bool
+	public static function hit(sprite:flixel.FlxObject):Bool
 	{
-		#if TOUCH_CONTROLS
-		for (swipe in FlxG.swipes)
-		{
-			return (swipe.degrees > -45 && swipe.degrees < 45 && swipe.distance > 20);
-		}
-		#end
-
-		return false;
-	}
-
-	/**
-	 * Determines if there is a left swipe in the FlxG.swipes array.
-	 *
-	 * @return True if any swipe direction is left, false otherwise.
-	 */
-	@:noCompletion
-	static function get_swipeRight():Bool
-	{
-		#if TOUCH_CONTROLS
-		for (swipe in FlxG.swipes)
-		{
-			return ((swipe.degrees > 135 || swipe.degrees < -135) && swipe.distance > 20);
-		}
-		#end
-
-		return false;
-	}
-
-	/**
-	 * Determines if there is an up swipe in the FlxG.swipes array.
-	 *
-	 * @return True if any swipe direction is up, false otherwise.
-	 */
-	@:noCompletion
-	static function get_swipeUp():Bool
-	{
-		#if TOUCH_CONTROLS
-		for (swipe in FlxG.swipes)
-		{
-			return (swipe.degrees > 45 && swipe.degrees < 135 && swipe.distance > 20);
-		}
-		#end
-
-		return false;
-	}
-
-	/**
-	 * Determines if there is any swipe in the FlxG.swipes array.
-	 *
-	 * @return True if any swipe input is detected, false otherwise.
-	 */
-	@:noCompletion
-	inline static function get_swipeAny():Bool
-	{
-		return swipeDown || swipeLeft || swipeRight || swipeUp;
+		return tap != null && sprite != null && sprite.exists && sprite.visible && sprite.alive
+			&& tap.overlaps(sprite, sprite.camera);
 	}
 }

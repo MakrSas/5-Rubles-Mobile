@@ -103,7 +103,9 @@ class AssetsPaths
 		return Assets.getText(getPath(key));
 
 	public static inline function getPath(file:String, ?library:String)
-		return library == null ? 'assets/$file' : '$library:assets/$library/$file';
+		return library == null
+			? #if ios IOSBundleAssets.resolve('assets/$file') #else 'assets/$file' #end
+			: '$library:assets/$library/$file';
 
 	public static inline function video(key:String, ?ext:String = "mp4")
 	{
@@ -329,6 +331,8 @@ class AssetsPaths
 	static function loadFrames(path:String, ?Unique:Bool):FlxFramesCollection
 	{
 		var noExt = PathUtil.withoutExtension(path);
+		if (Assets.exists('$noExt/Animation.json'))
+			return FlxAnimateFrames.fromTextureAtlas(noExt);
 
 		/*
 			if (Assets.exists('$noExt/1.png'))

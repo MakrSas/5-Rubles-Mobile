@@ -1,6 +1,6 @@
 function onCreatePost()
 {
-	if (!middleScrollMode)
+	if (!arrowControls && !middleScrollMode)
 	{
 		var diff = (playerStrums.position.x - opponentStrums.position.x);
 		playerStrums.position.x -= diff;

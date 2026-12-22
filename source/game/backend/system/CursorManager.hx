@@ -62,7 +62,7 @@ class CursorManager extends FlxBasic
 
 	function updateMouse()
 	{
-		#if !hl
+		#if (!hl && !mobile)
 		if (active && alive){
 			var newCursor = cursor ?? defaultCursor;
 

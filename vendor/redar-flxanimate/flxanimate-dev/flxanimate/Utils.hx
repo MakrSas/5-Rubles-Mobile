@@ -190,8 +190,12 @@ class Utils
 		return arrList;
 	}
 
-	public inline static function getText(path:String):String
-		return #if ANIMATE_SYS_PATHS File.getContent(path)      #else Assets.getText(path) #end;
+	public static function getText(path:String):String
+	{
+		final text = #if ANIMATE_SYS_PATHS File.getContent(path) #else Assets.getText(path) #end;
+		// Adobe exports sometimes include a UTF-8 byte order mark.
+		return text != null && text.charCodeAt(0) == 0xFEFF ? text.substr(1) : text;
+	}
 
 	public inline static function getBytes(path:String)
 		return #if ANIMATE_SYS_PATHS File.getBytes(path)        #else Assets.getBytes(path) #end;

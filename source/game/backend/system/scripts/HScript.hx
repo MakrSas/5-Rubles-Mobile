@@ -113,6 +113,8 @@ class HScript implements IScript implements flixel.util.FlxDestroyUtil.IFlxDestr
 			"Assets" => openfl.utils.Assets,
 			"Application" => lime.app.Application,
 			"Main" => game.Main,
+			"SwipeUtil" => game.mobile.utils.SwipeUtil,
+			"HapticUtil" => game.mobile.haptics.HapticUtil,
 			"BlendMode" => CoolUtil.getMacroAbstractClass("openfl.display.BlendMode"),
 
 			// Flixel related stuff
@@ -172,9 +174,7 @@ class HScript implements IScript implements flixel.util.FlxDestroyUtil.IFlxDestr
 
 			'ClientPrefs' => ClientPrefs,
 			'LogsGame' => game.backend.utils.LogsGame,
-			#if windows
 			"TColor" => TColor,
-			#end
 			'FlxRuntimeShader' => flixel.addons.display.FlxRuntimeShader,
 			'FlxToyShader' => game.shaders.FlxToyShader,
 			'RuntimeRainShader' => game.shaders.RuntimeRainShader,
@@ -279,6 +279,7 @@ class HScript implements IScript implements flixel.util.FlxDestroyUtil.IFlxDestr
 		variables.set('Conductor', game.backend.system.song.Conductor.mainInstance);
 		variables.set('__scriptName__', scriptName);
 		variables.set("__this__", this);
+		variables.set("diagnostic", game.backend.utils.IOSDiagnostics.write);
 		variables.set("__globalScriptPack__", GlobalScript.scripts);
 		// Resolve on each call because changing mods can replace the global script.
 		variables.set("__globalScript__", {
@@ -536,6 +537,7 @@ class HScript implements IScript implements flixel.util.FlxDestroyUtil.IFlxDestr
 	static function scriptDiagnostic(message:String):Void
 	{
 		#if sys
+		game.backend.utils.IOSDiagnostics.write("HScript " + message);
 		final logPath = Sys.getEnv("TWIST_SCRIPT_LOG");
 		if (logPath != null && logPath.length > 0)
 		{
@@ -613,6 +615,16 @@ class HScript implements IScript implements flixel.util.FlxDestroyUtil.IFlxDestr
 
 	public function call(funcName:String, ?args:Array<Dynamic>):Dynamic
 	{
+		#if ios
+		if (funcName != null && interp != null && interp.variables.exists(funcName))
+		{
+			final event = "HScript call " + path + " " + funcName;
+			if (funcName.toLowerCase().indexOf("update") >= 0 || funcName == "draw")
+				game.backend.utils.IOSDiagnostics.once(event);
+			else
+				game.backend.utils.IOSDiagnostics.write(event);
+		}
+		#end
 		if (closed || interp == null || funcName == null)
 			return ScriptUtil.Function_Continue;
 
@@ -624,7 +636,15 @@ class HScript implements IScript implements flixel.util.FlxDestroyUtil.IFlxDestr
 
 		lastCalledFunction = funcName;
 		var func = interp.variables.get(funcName);
-		return func != null && UnsafeReflect.isFunction(func) ? UnsafeReflect.callMethod(null, func, args) : ScriptUtil.Function_Continue;
+		try
+		{
+			return func != null && UnsafeReflect.isFunction(func) ? UnsafeReflect.callMethod(null, func, args) : ScriptUtil.Function_Continue;
+		}
+		catch (error:Dynamic)
+		{
+			game.backend.utils.IOSDiagnostics.error("HScript " + path + " " + funcName, error);
+			throw error;
+		}
 	}
 
 	public inline function getCurPosInfo():PosInfos

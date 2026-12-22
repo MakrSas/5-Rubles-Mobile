@@ -7,10 +7,7 @@ import spine.atlas.TextureAtlas;
 import spine.flixel.FlixelTextureLoader;
 import spine.flixel.SkeletonSprite;
 
-import flixel.system.scaleModes.RatioScaleMode;
-
 import game.backend.data.StructureOptionsData;
-import game.mobile.scaleModes.JopaScaleMode;
 
 #if TOUCH_CONTROLS
 import game.mobile.objects.MobileHitbox.MobileHint;
@@ -21,9 +18,6 @@ import flixel.input.touch.FlxTouch;
 import extension.haptics.Haptic;
 #end
 
-#if ALLOW_EIGHTSINES
-import extension.eightsines.EsOrientation;
-#end
 
 loadHScript("data/smert_vikluchit.hx");
 
@@ -38,10 +32,6 @@ var point = FlxPoint.get();
 
 function onCreate()
 {
-	#if ALLOW_EIGHTSINES
-	EsOrientation.setScreenOrientation(1);
-	FlxG.scaleMode = new JopaScaleMode();
-	#end
 
 	// May G0DS forgive me for what I did. PLAYER! STEP BACK! - Redar13
 	// /*
@@ -188,6 +178,11 @@ function resetPhysContaint(constraint)
 	constraint.uy = constraint._bone.wordY;
 }
 
+function onSongStart()
+{
+	inst.volume *= 0.65;
+}
+
 function onCreatePost()
 {
 	#if TOUCH_CONTROLS
@@ -196,8 +191,6 @@ function onCreatePost()
 
 	if (FlxG.onMobile)
 	{
-		camPAUSE.x += FlxG.width * 0.3;
-
 		var old_createCountSprite = createCountSprite;
 		createCountSprite = (name, sound) ->
 		{
@@ -229,6 +222,15 @@ function onCreatePost()
 	reaction.anim.play("anim");
 	reaction.anim.finish();
 	reaction.scrollFactor.set();
+	if (FlxG.onMobile)
+	{
+		// The portrait viewport clips the landscape game camera. Render the
+		// reaction in HUD coordinates inside the visible central viewport.
+		final reactionScale = 0.5;
+		reaction.camera = camHUD;
+		reaction.scale.set(reactionScale, reactionScale);
+		reaction.setPosition(FlxG.width / 2 - (FlxG.height * 9 / 16) / 4 - 270 * reactionScale, 140 - 200 * reactionScale);
+	}
 	add(reaction);
 
 	var old_popUpCombo = popUpCombo;
@@ -242,9 +244,9 @@ function onCreatePost()
 		}
 	}
 
-	// TODO: перенести на стейдж
+	// Both insertions target the same index, so Spine draws below the score.
+	// Keep both on camGame with the reaction, including in portrait mode.
 	var scoreGroup = getVar("scoreGroup");
-	// scoreGroup.camera = camHUD;
 	scoreGroup.x += 560;
 	scoreGroup.y += 360;
 	remove(scoreGroup);
@@ -261,11 +263,7 @@ function onCreatePost()
 }
 
 function onDestroy()
-{	#if ALLOW_EIGHTSINES
-	EsOrientation.setScreenOrientation(2);
-	FlxG.scaleMode = new RatioScaleMode();
-	#end
-
+{
 	StructureOptionsData.onChangePost.remove(onChangeOptionPost);
 	FlxG.stage.removeEventListener(KEY_UP, onKeyRelease);
 	point.put();
@@ -352,7 +350,7 @@ function goodNoteHit(note:Note)
 	Haptic.vibrateOneShot(getSlapPower() / 8, getSlapPower() / 2);
 	#end
 
-	FlxG.sound.play(Paths.sound("cool-minigame/slap-hit"), 0.85).pitch = FlxG.random.float(0.87, 1.13);
+	FlxG.sound.play(Paths.sound("cool-minigame/slap-hit"), 1.0).pitch = FlxG.random.float(0.87, 1.13);
 	if (lastNote != null && FlxMath.equal(note.strumTime, lastNote.strumTime, 1)) // || FlxG.random.bool(10)
 	{
 		FlxG.sound.play(Paths.soundRandom("cool-minigame/reaction", 1, 11), 5).pitch = FlxG.random.float(0.93, 1.07);

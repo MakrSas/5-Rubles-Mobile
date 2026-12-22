@@ -37,25 +37,23 @@ function onCreate()
 }
 function onCountdownStarted()
 {
+	if (arrowControls)
+	{
+		generateMiniOpponent(gfStrumLine);
+		return;
+	}
 	var targetAlpha:Float = opponentsAlphaNotes;
-	// if (middleScrollMode)
-	//	targetAlpha *= 0.35;
-	// if (!ClientPrefs.opponentStrums)
-	//	targetAlpha = 0;
 	var spawnFuck = null;
 	if (!PlayState.isStoryMode && !skipArrowStartTween)
-	{
 		spawnFuck = _animateIntroStrumNote.bind(gfStrums, targetAlpha, _, _);
-	}
 	for (strum in gfStrums.generateStrums(["left", "down", "up", "right"], {
-		downScroll: ClientPrefs.downScroll,
+		downScroll: ClientPrefs.gameplayDownScroll(),
 		funcIn: spawnFuck
 	}))
 	{
 		strumLineNotes.add(strum);
 		strum.playAnim("static");
 	}
-
 	changePosition(playbleChar);
 
 	gfStrums.scaleNoteFactor = opponentsScaleNotes;
@@ -77,6 +75,8 @@ function onCountdownStarted()
 
 public function changePosition(playableChar:String, update = false)
 {
+	if (arrowControls)
+		return;
 	gfStrums.position.x = FlxG.width / 2;
 	if (middleScrollMode || playableChar == GF)
 	{

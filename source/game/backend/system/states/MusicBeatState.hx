@@ -263,6 +263,9 @@ class MusicBeatState extends FlxTransitionableState
 
 	public static function switchState(nextState:FlxState)
 	{
+		#if ios
+		game.backend.utils.IOSDiagnostics.write("Switch state " + Main.stateName + " -> " + (nextState == null ? "null" : Type.getClassName(Type.getClass(nextState))));
+		#end
 		var e:MusicBeatState = (FlxG.state is MusicBeatState ? cast FlxG.state : null);
 		if (e != null && e.call("switchState", [nextState]) == ScriptUtil.Function_Stop)
 			return;

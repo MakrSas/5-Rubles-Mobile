@@ -23,6 +23,7 @@ vendored = {
     "openfl": ("9,3,4", root / "vendor/releases/openfl-9.3.4"),
     "flixel-ui": ("2,6,1", root / "vendor/releases/flixel-ui-2.6.1"),
     "flxanimate": ("git", root / "vendor/redar-flxanimate/flxanimate-dev"),
+    "extension-haptics": ("git", root / "vendor/extension-haptics"),
 }
 required = ["lime", "flixel", "flixel-addons", "hxcpp", "hxvlc",
             "linc_luajit", "hxdiscord_rpc"]

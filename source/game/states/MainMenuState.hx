@@ -5,6 +5,7 @@ import haxe.extern.EitherType;
 import game.backend.data.jsons.WeekData;
 import game.backend.data.EngineData;
 import game.objects.FlxStaticText;
+import game.mobile.utils.SwipeUtil;
 
 import flixel.addons.transition.FlxTransitionableState;
 import flixel.effects.FlxFlicker;
@@ -113,14 +114,26 @@ class MainMenuState extends MusicBeatState {
 	{
 		if (subState == null && !selectedSomethin)
 		{
-			if (FlxG.mouse.wheel == 0)
+			SwipeUtil.poll(this);
+			var confirmTap = false;
+			if (SwipeUtil.tap != null)
 			{
-				if (controls.UI_UP_P)	changeItem(-1);
-				if (controls.UI_DOWN_P)	changeItem(1);
+				for (i => item in menuItems.members)
+					if (SwipeUtil.hit(item))
+					{
+						if (i == curSelected) confirmTap = true;
+						else changeItem(i - curSelected);
+						break;
+					}
+			}
+			if (SwipeUtil.wheel == 0)
+			{
+				if (controls.UI_UP_P || SwipeUtil.dy < 0) changeItem(-1);
+				if (controls.UI_DOWN_P || SwipeUtil.dy > 0) changeItem(1);
 			}
 			else
 			{
-				changeItem(-FlxMath.signOf(FlxG.mouse.wheel));
+				changeItem(-FlxMath.signOf(SwipeUtil.wheel));
 			}
 
 			// if (controls.BACK)
@@ -130,7 +143,7 @@ class MainMenuState extends MusicBeatState {
 			// 	MusicBeatState.switchState(new TitleState());
 			// }
 
-			if (controls.ACCEPT || FlxG.mouse.justPressed)
+			if (controls.ACCEPT || confirmTap || (!SwipeUtil.touchMode && FlxG.mouse.justPressed))
 			{
 				final toStateFunc:Void -> Class<MusicBeatState> = optionShit[curSelected][1];
 				final toState:Class<MusicBeatState> = toStateFunc();

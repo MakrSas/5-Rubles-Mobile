@@ -35,6 +35,7 @@ class CrashHandler
 
 	public static function onUncaughtCrash(e:UncaughtErrorEvent):Void
 	{
+		game.backend.utils.IOSDiagnostics.error("CrashHandler", e.error);
 		FlxG.sound.destroy();
 		if (FlxG.random.bool(7))
 			FlxG.sound.play(Paths.sound("system/explode1"));

@@ -201,6 +201,8 @@ class PlayState extends MusicBeatState {
 	public var vocals:EffectSound;
 	public var vocalsDAD:EffectSound;
 	public var songGroup:FlxSoundGroup;
+	var pausedSongPosition:Null<Float> = null;
+	var pausedSongSounds:Array<flixel.sound.FlxSound> = [];
 
 	public var dad:Character = null;
 	public var gf:Character = null;
@@ -348,6 +350,15 @@ class PlayState extends MusicBeatState {
 	public var camGame:CoolCamera;
 	public var camHUD:CoolCamera;
 	public var camOther:FlxCamera;
+	#if ALLOW_HAPTICS
+	var noteVibrations = new game.mobile.haptics.NoteVibrationsHandler();
+	#end
+	#if TOUCH_CONTROLS
+	public var mobilePause:game.mobile.objects.MobileActionButton;
+	public var arrowControls:Bool = ClientPrefs.vSliceControls;
+	#else
+	public final arrowControls:Bool = false;
+	#end
 	public var camControls:FlxCamera;
 	public var camPAUSE:FlxCamera;
 	public var cameraSpeed:Float = 1;
@@ -595,6 +606,8 @@ class PlayState extends MusicBeatState {
 
 		#if TOUCH_CONTROLS
 		createHitbox(false, camControls);
+		add(mobilePause = new game.mobile.objects.MobileActionButton(true, camControls));
+		mobilePause.visible = false;
 		#end
 
 		function addCallback(loadState:LoadingState, id:String, func:() -> Void)
@@ -764,7 +777,7 @@ class PlayState extends MusicBeatState {
 			}),
 			addCallback.bind(_, "idk", () -> {
 				strumLine = FlxPoint.get(middleScrollMode ? STRUM_X_MIDDLESCROLL : STRUM_X, 50);
-				if (ClientPrefs.downScroll) strumLine.y = FlxG.height - 150;
+				if (ClientPrefs.gameplayDownScroll()) strumLine.y = FlxG.height - 150;
 
 				add(healthBarGroup = new FlxSpriteGroup());
 
@@ -944,7 +957,6 @@ class PlayState extends MusicBeatState {
 			RecalculateRating();
 
 			callOnScripts('onCreatePost');
-
 			// for (key => type in precacheList)
 			// {
 			// 	switch (type)
@@ -1119,6 +1131,11 @@ class PlayState extends MusicBeatState {
 	}
 	function onMissNoteStrumLine(daNote:Note, strumLine:StrumLine)
 	{
+		// V-Slice HOLD_DROP_PENALTY_THRESHOLD_MS. Use chart time, independent of BPM.
+		if (ClientPrefs.forgiveHoldEnds && daNote.mustPress && daNote.isSustainNote
+			&& daNote.parent != null && daNote.parent.wasGoodHit
+			&& daNote.parent.strumTime + daNote.parent.sustainLength - daNote.strumTime <= 160)
+			return;
 		(daNote.mustPress ? noteMiss : noteOpponentMiss)(daNote, strumLine, false);
 	}
 
@@ -1688,6 +1705,7 @@ class PlayState extends MusicBeatState {
 	{
 		#if TOUCH_CONTROLS
 		if (hitbox != null) hitbox.visible = true;
+		mobilePause.visible = true;
 		#end
 
 		startingSong = false;
@@ -2010,22 +2028,117 @@ class PlayState extends MusicBeatState {
 		FlxTween.tween(babyArrow, {y: babyArrow.y + offset, alpha: targetAlpha}, 0.8, {ease: FlxEase.circOut, startDelay: 0.3 * index * strumLine.scaleNoteFactor});
 		return null;
 	}
+	// Funkin 94ee0f2, Strumline.setNoteSpacing and PlayState.initNoteHitbox.
+	// V-Slice updates the hitbox once, before the mobile draw scale. Map its
+	// unscaled Sparrow frame center onto the current Twist skin's center.
+	inline function arrowAmplification():Float
+		return (FlxG.width / FlxG.height) / (FlxG.initialWidth / FlxG.initialHeight);
+
+	inline function arrowCenterX():Float
+		return -0.275 * 104 + (isPixelStage ? 28 + 17 * 6 / 2 : 235 * 0.7 / 2);
+
+	inline function arrowCenterY():Float
+		return (isPixelStage ? 32 + 17 * 6 / 2 : 230 * 0.7 / 2);
+
+	function placeArrow(note:StrumNote, x:Float, y:Float, index:Int, targetAlpha:Float = 1):Void
+	{
+		note.x = note.defPos.x = x - note.width / 2;
+		note.y = note.defPos.y = y - note.height / 2;
+		note.alpha = targetAlpha;
+		if (!isStoryMode && !skipArrowStartTween)
+		{
+			note.y -= 10;
+			note.alpha = 0;
+			FlxTween.tween(note, {y: note.defPos.y, alpha: targetAlpha}, 1, {ease: FlxEase.circOut, startDelay: 0.5 + 0.2 * index});
+		}
+	}
+
+	public function generateMiniOpponent(line:StrumLine):Void
+	{
+		for (note in line.strumNotes.generateStrums(["left", "down", "up", "right"], {downScroll: true}))
+		{
+			strumLineNotes.add(note);
+			note.playAnim("static");
+		}
+		setupMiniOpponent(line, true);
+	}
+
+	function setupMiniOpponent(line:StrumLine, extra:Bool):Void
+	{
+		final group = line.strumNotes;
+		if (!arrowControls || group.length == 0) return;
+		line.regularNotes.visible = line.sustainNotes.visible = false;
+		line.holdCovers.visible = line.noteSplashes.visible = false;
+		group.notesDistance = 112;
+		group.scaleNoteFactor = 0.4 * arrowAmplification();
+		final spacing = group.notesDistance * group.scaleNoteFactor;
+		// gameCutoutSize is the extra logical width after the 20:9 cap.
+		final cutout = Math.max(0, FlxG.width - FlxG.initialWidth);
+		final firstX = 48 + cutout / 2.5 - 30 + arrowCenterX();
+		// Twist-only second singer uses the next row at the same left anchor.
+		var centerY = 24 * 0.3 + arrowCenterY();
+		if (extra)
+		{
+			var rowHeight = spacing;
+			for (row in [opponentStrums, group])
+				for (receptor in row.members)
+					rowHeight = Math.max(rowHeight, receptor.height * row.scaleNoteFactor);
+			centerY += rowHeight + 12;
+		}
+		group.position.set(firstX + spacing * 1.5, centerY - group.members[0].height / 2);
+		for (index => note in group.members)
+		{
+			note.visible = ClientPrefs.opponentStrums;
+			placeArrow(note, firstX + spacing * index, centerY, index, 0.35);
+		}
+	}
+
 	private function generateStaticArrows(player:Bool):Void
 	{
 		var targetAlpha:Float = 1.;
 		var posX:Null<Float> = null;
-		if (middleScrollMode)
+		if (middleScrollMode || arrowControls)
 			posX = FlxG.width / 2;
 		final strumsData = StrumsManiaData.data.get(strumsManiaType);
 		if (player)
 		{
 			playerStrums.position.x = posX ?? FlxG.width / 4 * 3;
 			playerStrums.position.y = strumLine.y;
-			for (i in playerStrums.generateStrums(strumsData, {
-				downScroll: ClientPrefs.downScroll,
-				funcIn: (isStoryMode || skipArrowStartTween) ? null : _animateIntroStrumNote.bind(playerStrums, targetAlpha, _, _)
-			}))
+			#if TOUCH_CONTROLS
+			if (arrowControls)
 			{
+				final ratio = FlxG.initialHeight / FlxG.initialWidth;
+				playerStrums.scaleNoteFactor = 1.95 * ratio;
+				playerStrums.notesDistance = 112 * 2.8 * ratio;
+			}
+			#end
+			final receptors = playerStrums.generateStrums(strumsData, {
+				downScroll: ClientPrefs.gameplayDownScroll(),
+				funcIn: (arrowControls || isStoryMode || skipArrowStartTween) ? null : _animateIntroStrumNote.bind(playerStrums, targetAlpha, _, _)
+			});
+			#if TOUCH_CONTROLS
+			if (arrowControls)
+			{
+				// Empty sibling groups start at zero, so pixel offsets count in the height.
+				final lineHeight = isPixelStage ? 32 + 17 * 6 : 230 * 0.7;
+				final top = (FlxG.height - lineHeight) * 0.95 - 24
+					+ (isPixelStage ? -10 : #if android 10 #else 0 #end);
+				playerStrums.position.y = top + arrowCenterY() - receptors[0].height / 2;
+			}
+			#end
+			for (i in receptors)
+			{
+				#if TOUCH_CONTROLS
+				if (arrowControls)
+				{
+					final lane = playerStrums.members.indexOf(i);
+					final spacing = playerStrums.notesDistance * playerStrums.scaleNoteFactor;
+					final origin = (FlxG.width - 4 * spacing) / 2 + 48;
+					final gap = 35 * arrowAmplification();
+					final x = origin + lane * spacing + (lane < 2 ? -2 * gap : gap) + arrowCenterX();
+					placeArrow(i, x, playerStrums.position.y + receptors[0].height / 2, lane);
+				}
+				#end
 				strumLineNotes.add(i);
 				i.playAnim('static');
 			}
@@ -2034,11 +2147,11 @@ class PlayState extends MusicBeatState {
 		{
 			opponentStrums.position.x = posX ?? FlxG.width / 4;
 			opponentStrums.position.y = strumLine.y;
-			if (middleScrollMode)
+			if (middleScrollMode || arrowControls)
 				targetAlpha *= 0.35;
 			for (i in opponentStrums.generateStrums(strumsData, {
-				downScroll: ClientPrefs.downScroll,
-				funcIn: (isStoryMode || skipArrowStartTween) ? (babyArrow, index) -> {
+				downScroll: ClientPrefs.gameplayDownScroll(),
+				funcIn: (arrowControls || isStoryMode || skipArrowStartTween) ? (babyArrow, index) -> {
 					babyArrow.alpha = targetAlpha;
 				} : _animateIntroStrumNote.bind(opponentStrums, targetAlpha, _, _)
 			}))
@@ -2047,7 +2160,9 @@ class PlayState extends MusicBeatState {
 				i.visible = ClientPrefs.opponentStrums;
 				i.playAnim('static');
 			}
-			if (middleScrollMode)
+			if (arrowControls)
+				setupMiniOpponent(opponentStrumLine, false);
+			else if (middleScrollMode)
 			{
 				final centerIndex = Math.floor(opponentStrums.members.length / 2) - 1;
 				posX /= 2;
@@ -2156,8 +2271,19 @@ class PlayState extends MusicBeatState {
 		{
 			videoPlayer?.resume();
 			setTweens(true);
+			// Restore the common song clock before resuming the audio channels.
+			if (pausedSongPosition != null)
+			{
+				final position:Float = pausedSongPosition;
+				for (sound in pausedSongSounds)
+					if (sound != null && sound.exists && position < sound.length)
+						sound.time = position;
+				Conductor.songPosition = position;
+			}
 			FlxG.sound.resume();
-			if (!startingSong) resyncVocals();
+			if (!startingSong && pausedSongPosition == null) resyncVocals();
+			pausedSongPosition = null;
+			pausedSongSounds = [];
 			camGame.followActive = camHUD.followActive = camGame.fxActive = camHUD.fxActive = true;
 			playbackRate = playbackRate;
 			callOnScripts('onResume');
@@ -2188,12 +2314,26 @@ class PlayState extends MusicBeatState {
 	}
 	function onPause()
 	{
+		#if ALLOW_HAPTICS
+		noteVibrations.reset();
+		#end
 		if (playingVideo)
 			videoPlayer?.pause();
 		persistentUpdate = false;
 		persistentDraw = true;
 		setTweens(false);
 		FlxG.timeScale = 1;
+		pausedSongPosition = null;
+		pausedSongSounds = [];
+		if (!startingSong && !endingSong && inst != null && inst.playing && songGroup != null)
+		{
+			final audioTime = inst.getCurrentTime();
+			final chartTime = Math.max(0, Conductor.songPosition);
+			// Some native channels can report zero when their position is unavailable.
+			pausedSongPosition = Math.abs(audioTime - chartTime) > 250 * playbackRate ? chartTime : audioTime;
+			for (sound in songGroup.sounds)
+				if (sound != null && sound.playing) pausedSongSounds.push(sound);
+		}
 		FlxG.sound.pause();
 		camGame.followActive = camHUD.followActive = camGame.fxActive = camHUD.fxActive = false;
 		// if (inst != null){
@@ -2282,7 +2422,7 @@ class PlayState extends MusicBeatState {
 		#if DEV_BUILD
 		if (isFreezed)
 		{
-			if (controls.PAUSE && canPause && startedCountdown && !ScriptPack.resultIsStop(callOnScripts('onPause', null, false)))
+			if ((controls.PAUSE #if TOUCH_CONTROLS || mobilePause.tapped() #end) && canPause && startedCountdown && !ScriptPack.resultIsStop(callOnScripts('onPause', null, false)))
 				openPauseMenu();
 
 			if (controls.DEBUG_BOTPLAY)
@@ -2323,7 +2463,7 @@ class PlayState extends MusicBeatState {
 			onEndVideo();
 		#end
 
-		if (controls.PAUSE && canPause && startedCountdown && !ScriptPack.resultIsStop(callOnScripts('onPause', null, false)))
+		if ((controls.PAUSE #if TOUCH_CONTROLS || mobilePause.tapped() #end) && canPause && startedCountdown && !ScriptPack.resultIsStop(callOnScripts('onPause', null, false)))
 			openPauseMenu();
 
 		if (startedCountdown && updateConductorPosition)
@@ -3247,6 +3387,9 @@ class PlayState extends MusicBeatState {
 		// had to name it like this else it'd break older scripts lol
 		if(ScriptPack.resultIsStop(callOnScripts('preKeyPress', [key], true)))
 			return;
+		#if ALLOW_HAPTICS
+		noteVibrations.press(key);
+		#end
 
 		// more accurate hit time for the ratings?
 		final lastTime:Float = Conductor.songPosition;
@@ -3347,6 +3490,9 @@ class PlayState extends MusicBeatState {
 			|| !controls.controllerMode && FlxG.keys.anyPressed(Controls.instance.keyboardBinds.get(keysArray[data]))
 		)
 			return;
+		#if ALLOW_HAPTICS
+		noteVibrations.release(data);
+		#end
 		playerStrumLine.stopHoldCoversByNoteData(data);
 		playerStrumLine.strumPlayAnim(playerStrums.members[data], "static");
 		// daNote.disconnectHoldCover();
@@ -3455,7 +3601,7 @@ class PlayState extends MusicBeatState {
 				{
 					var isHolding:Bool = false;
 					#if TOUCH_CONTROLS
-					if (hitbox != null)
+					if (hitbox != null && hitbox.members[n.noteDataReal] != null)
 						isHolding = (hitbox.members[n.noteDataReal].status == HintStatus.PRESSED);
 					#end
 
@@ -3746,6 +3892,10 @@ class PlayState extends MusicBeatState {
 			}
 			return;
 		}
+		#if ALLOW_HAPTICS
+		if (strumLine == playerStrumLine && !cpuControlled && !note.cpuControl)
+			noteVibrations.confirm(note.noteDataReal, note.isSustainNote, note.isLastSustain);
+		#end
 
 		if (!note.noAnimation && !note.noSingAnimation)
 		{
@@ -3804,6 +3954,9 @@ class PlayState extends MusicBeatState {
 
 	override function destroy()
 	{
+		#if ALLOW_HAPTICS
+		noteVibrations.reset();
+		#end
 		/*
 		FlxG.signals.preUpdate.remove(checkMainThreadActivity);
 		ThreadUtil.stopThread("PlayState.FixWindowDrag");
@@ -3880,6 +4033,9 @@ class PlayState extends MusicBeatState {
 		if (curStep == lastStepHit) return;
 
 		lastStepHit = curStep;
+		#if ALLOW_HAPTICS
+		if (startedCountdown && !paused && !cpuControlled) noteVibrations.tryHoldNoteVibration();
+		#end
 		setOnLuas('curStep', curStep);
 		callOnScripts('onStepHit', [curStep]);
 	}

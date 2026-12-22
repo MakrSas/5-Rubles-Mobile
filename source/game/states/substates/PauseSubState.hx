@@ -18,6 +18,7 @@ class PauseSubState extends MusicBeatSubstate
 	var curSelected:Int = 0;
 
 	public var pauseMusic:FlxSound = null;
+	var hapticTimer:flixel.util.FlxTimer;
 	var itIsAccepted:Bool = false;
 	var curTime:Float = Math.max(0, game.backend.system.song.Conductor.mainInstance.songPosition);
 
@@ -56,6 +57,12 @@ class PauseSubState extends MusicBeatSubstate
 	override function create()
 	{
 		playstate.setPause(true);
+		#if ALLOW_HAPTICS
+		game.mobile.haptics.HapticUtil.vibrate(0, 0.05, 0.5);
+		hapticTimer = new flixel.util.FlxTimer().start(0.2, _ -> {
+			if (playstate != null && playstate.paused) game.mobile.haptics.HapticUtil.vibrate(0, 0.01, 0.5);
+		});
+		#end
 		createUI();
 		super.create();
 	}
@@ -167,6 +174,8 @@ class PauseSubState extends MusicBeatSubstate
 
 	override function destroy()
 	{
+		hapticTimer?.cancel();
+		hapticTimer = null;
 		freezeBGDraws = false;
 
 		if (pauseMusic != null)

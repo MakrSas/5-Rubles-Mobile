@@ -153,15 +153,16 @@ class FPS extends Sprite
 	public var currentDrawFPS(default, null):Float = 0;
 	public var currentTypeRender(default, null):String = null;
 
-	public var multScale(default, set):Float = #if mobile 2.5 #else 1 #end;
-	@:noCompletion function set_multScale(i:Float):Float {
-		if (multScale != i && !FlxMath.equal(i, 0)) // prevent zero scale
-		{
-			multScale = i;
-			scaleX = scaleX;
-			scaleY = scaleY;
-		}
-		return multScale;
+	/** Apply the saved scale in game coordinates on mobile. */
+	public function applyDisplayScale(userScale:Float):Void
+	{
+		var stageScale:Float = 1;
+		#if mobile
+		if (FlxG.scaleMode != null && FlxG.scaleMode.scale.y > 0)
+			stageScale = FlxG.scaleMode.scale.y;
+		#end
+		scaleX = scaleY = stageScale * userScale;
+		_dirtyUpdatePos = true;
 	}
 
 	public var currentMem(default, null):Float;
@@ -218,20 +219,6 @@ class FPS extends Sprite
 		showDebugInfo = i;
 		_dirtyUpdatePos = true;
 		return showDebugInfo;
-	}
-
-	@:keep @:noCompletion override function set_scaleX(value:Float):Float
-	{
-		__scaleX = super.set_scaleX(value * multScale) / multScale;
-		_dirtyUpdatePos = true;
-		return __scaleX;
-	}
-
-	@:keep @:noCompletion override function set_scaleY(value:Float):Float
-	{
-		__scaleY = super.set_scaleY(value * multScale) / multScale;
-		_dirtyUpdatePos = true;
-		return __scaleY;
 	}
 
 	public function changeFont(newFont:String)
@@ -327,11 +314,13 @@ class FPS extends Sprite
 			showHaxeLibs = true;
 			showDebugInfo = ClientPrefs.showDebugInfo;
 		}
-		// bind orig set method
-		super.set_scaleX(super.set_scaleY(ClientPrefs.fpsScale));
+		applyDisplayScale(ClientPrefs.fpsScale);
 
 		FlxG.signals.postUpdate.add(flixelUpdate);
-		FlxG.signals.gameResized.add((w, h) -> updatePos());
+		FlxG.signals.gameResized.add((w, h) -> {
+			applyDisplayScale(ClientPrefs.fpsScale);
+			updatePos();
+		});
 		updatePos();
 		updateVisible();
 

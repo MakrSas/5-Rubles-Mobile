@@ -110,6 +110,17 @@ class TextEngine
 	@SuppressWarnings("checkstyle:Dynamic") @:noCompletion @:dox(hide) public var __cairoFont:#if lime CairoFontFace #else Dynamic #end;
 	@:noCompletion @:dox(hide) public var __font:Font;
 
+	@:noCompletion private inline function __prepareTextLayout(size:Null<Int>):Void
+	{
+		// OpenFL 9.3.4 reuses the HarfBuzz font across size changes. Its cached
+		// advances must match the size Cairo uses when drawing the glyphs.
+		if (__textLayout == null || (size != null && __textLayout.size != size))
+		{
+			__textLayout = new TextLayout();
+			if (size != null) __textLayout.size = size;
+		}
+	}
+
 	public function new(textField:TextField)
 	{
 		#if !openfl_disable_text_measurement_cache
@@ -878,20 +889,12 @@ class TextEngine
 			return __shapeCache.cache(formatRange, html5Positions, text.substring(startIndex, endIndex));
 			#end
 			#else
-			if (__textLayout == null)
-			{
-				__textLayout = new TextLayout();
-			}
+			__prepareTextLayout(formatRange.format.size);
 
 			// var width = 0.0;
 
 			__textLayout.text = null;
 			__textLayout.font = font;
-
-			if (formatRange.format.size != null)
-			{
-				__textLayout.size = formatRange.format.size;
-			}
 
 			__textLayout.letterSpacing = letterSpacing;
 			__textLayout.autoHint = (antiAliasType != ADVANCED || sharpness < 400);
@@ -936,20 +939,12 @@ class TextEngine
 			#if (js && html5)
 			return measureText(text);
 			#else
-			if (__textLayout == null)
-			{
-				__textLayout = new TextLayout();
-			}
+			__prepareTextLayout(formatRange.format.size);
 
 			var width = 0.0;
 
 			__textLayout.text = null;
 			__textLayout.font = font;
-
-			if (formatRange.format.size != null)
-			{
-				__textLayout.size = formatRange.format.size;
-			}
 
 			// __textLayout.direction = RIGHT_TO_LEFT;
 			// __textLayout.script = ARABIC;
