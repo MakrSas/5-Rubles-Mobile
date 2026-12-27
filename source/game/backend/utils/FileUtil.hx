@@ -161,14 +161,50 @@ class FileUtil
 	public static function browseForSaveFile(?typeFilter:Array<FileFilter>, ?onSelect:String->Void, ?onCancel:Void->Void, ?defaultPath:String,
 			?dialogTitle:String):Bool
 	{
-		#if desktop
+		#if (mac && sys)
+		// AppKit save panels must run on the main thread. Lime's desktop
+		// browse runs its native dialog in a worker on macOS.
+		final suggested = defaultPath == null ? "chart.json" : haxe.io.Path.withoutDirectory(defaultPath);
+		var directory = defaultPath == null ? null : haxe.io.Path.directory(defaultPath);
+		if (directory != null && directory.length > 0)
+			directory = sys.FileSystem.absolutePath(directory);
+		if (directory == null || !sys.FileSystem.exists(directory) || !sys.FileSystem.isDirectory(directory))
+			directory = (Sys.getEnv("HOME") ?? "/") + "/Documents";
+		final appleScript = 'on run argv
+			try
+				set chosenFile to choose file name with prompt (item 1 of argv) default name (item 2 of argv) default location (POSIX file (item 3 of argv))
+				return POSIX path of chosenFile
+			on error number -128
+				return ""
+			end try
+		end run';
+		try
+		{
+			final dialog = new sys.io.Process("/usr/bin/osascript", ["-e", appleScript, dialogTitle ?? "Save file", suggested, directory]);
+			final path = StringTools.trim(dialog.stdout.readAll().toString());
+			final status = dialog.exitCode();
+			dialog.close();
+			if (status == 0 && path.length > 0)
+			{
+				if (onSelect != null) onSelect(path);
+			}
+			else if (onCancel != null) onCancel();
+		}
+		catch (error:Dynamic)
+		{
+			FlxG.log.error("Save dialog failed: " + Std.string(error));
+			if (onCancel != null) onCancel();
+			return false;
+		}
+		return true;
+		#elseif desktop
 		var filter:String = convertTypeFilter(typeFilter);
 		var fileDialog:FileDialog = new FileDialog();
 		if (onSelect != null)
 			fileDialog.onSelect.add(onSelect);
 		if (onCancel != null)
 			fileDialog.onCancel.add(onCancel);
-		fileDialog.browse(SAVE, filter, defaultPath.replace('/', '\\') , dialogTitle);
+		fileDialog.browse(SAVE, filter, #if windows defaultPath == null ? null : defaultPath.replace('/', '\\') #else defaultPath #end, dialogTitle);
 		return true;
 		#else
 		onCancel();

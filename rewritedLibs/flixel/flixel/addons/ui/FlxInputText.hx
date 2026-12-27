@@ -256,6 +256,9 @@ class FlxInputText extends FlxText
 	 */
 	public override function destroy():Void
 	{
+		#if (mac && cpp)
+		if (hasFocus) hasFocus = false;
+		#end
 		FlxG.stage.window.onKeyDown.remove(onKeyDown);
 		FlxG.stage.window.onTextInput.remove(onTextInput);
 		// FlxG.stage.removeEventListener(KeyboardEvent.KEY_DOWN, onKeyDown);
@@ -854,8 +857,28 @@ class FlxInputText extends FlxText
 	}
 
 	static var _lastShit:Null<Bool> = null;
+	#if (mac && cpp)
+	static var focusedNativeInput:FlxInputText;
+	#end
 	private function set_hasFocus(newFocus:Bool):Bool
 	{
+		#if (mac && cpp)
+		if (newFocus != hasFocus && FlxG.stage != null && FlxG.stage.window != null)
+		{
+			if (newFocus)
+			{
+				if (focusedNativeInput != null && focusedNativeInput != this)
+					focusedNativeInput.hasFocus = false;
+				focusedNativeInput = this;
+				FlxG.stage.window.textInputEnabled = true;
+			}
+			else if (focusedNativeInput == this)
+			{
+				focusedNativeInput = null;
+				FlxG.stage.window.textInputEnabled = false;
+			}
+		}
+		#end
 		if (newFocus)
 		{
 			if (hasFocus != newFocus)
